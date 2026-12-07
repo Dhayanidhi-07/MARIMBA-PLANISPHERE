@@ -104,6 +104,22 @@ html, body {
   color: #ff9aa6;
 }
 
+.interaction-toast {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(10, 18, 40, 0.88);
+  border: 1px solid rgba(245, 207, 115, 0.55);
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 15;
+}
+
 /* Top-Right Controls */
 .top-right-controls {
   position: absolute;

@@ -8,8 +8,11 @@
   const hudLevelName = document.getElementById("hud-level-name");
   const hudObjectiveText = document.getElementById("hud-objective-text");
   const hudPuzzlePill = document.getElementById("hud-puzzle-pill");
+  const hudFragmentsPill = document.getElementById("hud-fragments-pill");
   const hudCrystalPill = document.getElementById("hud-crystal-pill");
+  const hudPortalPill = document.getElementById("hud-portal-pill");
   const hudScorePill = document.getElementById("hud-score-pill");
+  const interactionToast = document.getElementById("interaction-toast");
   const topRightControls = document.getElementById("top-right-controls");
   const soundToggleBtn = document.getElementById("sound-toggle-button");
   const pauseBtn = document.getElementById("pause-button");
@@ -269,6 +272,10 @@
 
   let mechanisms = [];
   let dampeners = [];
+  let crystalFragments = [];
+  let ampGears = [];
+  const resonanceWaves = [];
+  let toastTimer = 0;
   const stars = Array.from({ length: 240 }, () => ({
     x: Math.random(),
     y: Math.random(),
@@ -334,12 +341,38 @@
       phase: i * 1.7,
     }));
 
+    crystalFragments = [
+      { x: 0.20, y: 0.50, collected: false, phase: 0.3 },
+      { x: 0.44, y: 0.38, collected: false, phase: 1.4 },
+      { x: 0.68, y: 0.46, collected: false, phase: 2.5 },
+      { x: 0.52, y: 0.68, collected: false, phase: 3.6 },
+    ];
+
+    ampGears = [
+      { x: 0.12, y: 0.34, r: 34, teeth: 10, speed: 0.45, glow: 0 },
+      { x: 0.88, y: 0.32, r: 38, teeth: 12, speed: -0.38, glow: 0 },
+      { x: 0.32, y: 0.72, r: 24, teeth: 8, speed: 0.6, glow: 0 },
+      { x: 0.70, y: 0.72, r: 26, teeth: 9, speed: -0.55, glow: 0 },
+    ];
+
     portalUnlocked = false;
     nearbyMechIdx = -1;
     hudLevelBadge.textContent = `LEVEL ${currentLevelIdx + 1}`;
     hudLevelName.textContent = lvl.name;
     hudObjectiveText.textContent = lvl.objective;
     updateHud();
+  }
+
+  function showToast(msg) {
+    if (!interactionToast) return;
+    interactionToast.textContent = msg;
+    interactionToast.hidden = false;
+    toastTimer = 2.0;
+  }
+
+  function platCurrentY(plat, idx, sec) {
+    if (idx === 0) return plat.y;
+    return plat.y + Math.sin(sec * 1.3 + idx * 1.4) * 0.009;
   }
 
   function emitBurst(nx, ny, color) {
@@ -387,13 +420,22 @@
     m.pulse = 1;
     soundEngine.playMarimba(PITCHES[m.pitchIdx], m.octave, 0.3);
     emitBurst(m.x, m.y, "#f5cf73");
+    resonanceWaves.push({ x: m.x, y: m.y, r: 16, alpha: 0.85 });
   }
 
   function updateHud() {
     const solvedCount = mechanisms.filter((m) => PITCHES[m.pitchIdx] === m.target).length;
     hudPuzzlePill.textContent = `PUZZLE ${solvedCount}/${mechanisms.length}`;
+    if (hudFragmentsPill) {
+      const colCount = crystalFragments.filter((f) => f.collected).length;
+      hudFragmentsPill.textContent = `SHARDS ${colCount}/${crystalFragments.length}`;
+    }
     hudCrystalPill.textContent = `CRYSTAL ${Math.round(crystalBeam.stability)}%`;
     hudCrystalPill.classList.toggle("is-warning", crystalBeam.stability < 45);
+    if (hudPortalPill) {
+      hudPortalPill.textContent = portalUnlocked ? "PORTAL OPEN" : "PORTAL LOCKED";
+      hudPortalPill.classList.toggle("is-warning", !portalUnlocked);
+    }
     hudScorePill.textContent = `SCORE ${score}`;
 
     if (nearbyMechIdx >= 0 && mechanisms[nearbyMechIdx]) {
@@ -437,12 +479,13 @@
     player.onGround = false;
 
     const footOffset = (player.h * 0.5) / viewH;
-    lvl.platforms.forEach((plat) => {
+    lvl.platforms.forEach((plat, pIdx) => {
+      const py = platCurrentY(plat, pIdx, nowSec);
       const withinX = player.x >= plat.x && player.x <= plat.x + plat.w;
-      const wasAbove = prevY + footOffset <= plat.y + 0.015;
-      const nowBelow = player.y + footOffset >= plat.y;
+      const wasAbove = prevY + footOffset <= py + 0.015;
+      const nowBelow = player.y + footOffset >= py;
       if (withinX && wasAbove && nowBelow && player.vy >= 0) {
-        player.y = plat.y - footOffset;
+        player.y = py - footOffset;
         player.vy = 0;
         player.onGround = true;
       }
@@ -517,7 +560,35 @@
       }
     }
 
-    // 6. Particles
+    // 6. Crystal Fragments Collection & Interactive Gears
+    crystalFragments.forEach((frag) => {
+      if (frag.collected) return;
+      if (Math.hypot(player.x - frag.x, player.y - frag.y) < 0.055) {
+        frag.collected = true;
+        score += 100;
+        soundEngine.playMarimba("A", 5, 0.25);
+        emitBurst(frag.x, frag.y, "#9effd8");
+        showToast("✦ Crystal Shard Collected (+100)");
+      }
+    });
+
+    ampGears.forEach((g) => {
+      const dist = Math.hypot(player.x - g.x, player.y - g.y);
+      g.glow = dist < 0.16 ? Math.min(1, g.glow + dt * 4) : Math.max(0, g.glow - dt * 2);
+    });
+
+    for (let i = resonanceWaves.length - 1; i >= 0; i -= 1) {
+      resonanceWaves[i].r += dt * 95;
+      resonanceWaves[i].alpha -= dt * 0.9;
+      if (resonanceWaves[i].alpha <= 0) resonanceWaves.splice(i, 1);
+    }
+
+    if (toastTimer > 0) {
+      toastTimer -= dt;
+      if (toastTimer <= 0 && interactionToast) interactionToast.hidden = true;
+    }
+
+    // 7. Particles
     for (let i = particles.length - 1; i >= 0; i -= 1) {
       const p = particles[i];
       p.x += p.vx * dt;
@@ -564,10 +635,51 @@
     ctx.stroke();
     ctx.restore();
 
+    // Ancient Amphitheater Stone Pillars & Broken Arches
+    ctx.save();
+    [0.08, 0.28, 0.72, 0.92].forEach((pxNorm, idx) => {
+      const px = pxNorm * viewW - camShiftX * 0.25;
+      const ph = viewH * (idx % 2 === 0 ? 0.62 : 0.48);
+      const py = viewH * 0.82 - ph;
+      ctx.fillStyle = "rgba(22, 32, 58, 0.65)";
+      ctx.strokeStyle = "rgba(164, 224, 255, 0.18)";
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(px - 16, py, 32, ph);
+      ctx.strokeRect(px - 16, py, 32, ph);
+      // Engraved glowing celestial rune
+      ctx.fillStyle = "rgba(245, 207, 115, 0.35)";
+      ctx.beginPath();
+      ctx.arc(px, py + ph * 0.3, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Golden Mechanical Gears
+    ampGears.forEach((g) => {
+      const gx = g.x * viewW;
+      const gy = g.y * viewH;
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(sec * g.speed * (1 + g.glow * 1.4));
+      ctx.strokeStyle = g.glow > 0.2 ? "rgba(140, 224, 214, 0.75)" : "rgba(245, 207, 115, 0.35)";
+      ctx.lineWidth = 1.6 + g.glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let t = 0; t < g.teeth; t += 1) {
+        const a = (t / g.teeth) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * g.r * 0.85, Math.sin(a) * g.r * 0.85);
+        ctx.lineTo(Math.cos(a) * g.r * 1.15, Math.sin(a) * g.r * 1.15);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+    ctx.restore();
+
     // Floating Stone Platforms
-    lvl.platforms.forEach((plat) => {
+    lvl.platforms.forEach((plat, pIdx) => {
       const px = plat.x * viewW;
-      const py = plat.y * viewH;
+      const py = platCurrentY(plat, pIdx, sec) * viewH;
       const pw = plat.w * viewW;
       const ph = plat.h * viewH;
       ctx.fillStyle = "#1c2747";
@@ -671,17 +783,56 @@
     ctx.fill();
     ctx.restore();
 
+    // Collectible Crystal Fragments
+    crystalFragments.forEach((frag) => {
+      if (frag.collected) return;
+      const fx = frag.x * viewW;
+      const fy = frag.y * viewH + Math.sin(sec * 2.4 + frag.phase) * 5;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(sec * 1.2 + frag.phase);
+      ctx.fillStyle = "#9effd8";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(0, 11);
+      ctx.lineTo(-7, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Resonance Waves
+    resonanceWaves.forEach((w) => {
+      ctx.save();
+      ctx.strokeStyle = `rgba(140, 224, 214, ${Math.max(0, w.alpha)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(w.x * viewW, w.y * viewH, w.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
     // Sky Portal
     const portX = lvl.portal.x * viewW;
     const portY = lvl.portal.y * viewH;
     ctx.save();
+    // Golden mechanical frame
+    ctx.strokeStyle = portalUnlocked ? "#f5cf73" : "rgba(245, 207, 115, 0.35)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(portX, portY, 32, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.strokeStyle = portalUnlocked ? "#9effd8" : "rgba(160, 180, 210, 0.35)";
     ctx.lineWidth = portalUnlocked ? 3.5 : 1.5;
     ctx.beginPath();
-    ctx.arc(portX, portY, 26 + (portalUnlocked ? Math.sin(portalPulse) * 4 : 0), 0, Math.PI * 2);
+    ctx.arc(portX, portY, 24 + (portalUnlocked ? Math.sin(portalPulse) * 4 : 0), 0, Math.PI * 2);
     ctx.stroke();
     if (portalUnlocked) {
-      ctx.fillStyle = "rgba(158, 255, 216, 0.25)";
+      ctx.fillStyle = "rgba(158, 255, 216, 0.28)";
       ctx.fill();
     }
     ctx.restore();

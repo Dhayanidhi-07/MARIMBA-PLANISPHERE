@@ -357,6 +357,13 @@
     phase: i * 1.4,
     depth: 0.14,
   }));
+  const irregularDampenerNodes = [
+    { discIndex: 0, angle: -1.1, span: 0.36, pattern: "syncopated", phase: 0.2, state: "dormant", timer: 0, speed: 0.38 },
+    { discIndex: 1, angle: -0.95, span: 0.34, pattern: "burst", phase: 1.5, state: "dormant", timer: 0, speed: -0.44 },
+    { discIndex: 3, angle: 1.4, span: 0.38, pattern: "sweep", phase: 2.7, state: "dormant", timer: 0, speed: 0.52 },
+    { discIndex: 4, angle: 1.55, span: 0.32, pattern: "stutter", phase: 3.9, state: "dormant", timer: 0, speed: -0.48 },
+    { discIndex: 5, angle: -2.2, span: 0.4, pattern: "syncopated", phase: 5.1, state: "dormant", timer: 0, speed: 0.6 },
+  ];
   const multiDiscSyncState = {
     syncedCount: 0,
     totalDiscs: 6,
@@ -2775,6 +2782,86 @@
     });
   }
 
+  function updateIrregularMultiHazards(deltaTime, seconds) {
+    if (currentLevel === 0) return;
+
+    irregularDampenerNodes.forEach((node) => {
+      node.angle = (node.angle + node.speed * deltaTime) % (Math.PI * 2);
+      const rhythmMod = 0.8 + 0.35 * Math.sin(seconds * 0.45 + node.phase);
+      const cycle = ((seconds * rhythmMod + node.phase) % 4.2 + 4.2) % 4.2;
+
+      if (node.pattern === "burst") {
+        node.state = cycle < 0.7 ? "warning" : cycle < 1.55 ? "active" : "dormant";
+      } else if (node.pattern === "stutter") {
+        node.state =
+          (cycle > 0.4 && cycle < 0.9) || (cycle > 1.3 && cycle < 1.9)
+            ? "active"
+            : cycle < 0.4
+              ? "warning"
+              : "dormant";
+      } else if (node.pattern === "sweep") {
+        node.state = cycle < 0.85 ? "warning" : cycle < 2.2 ? "active" : "dormant";
+      } else {
+        // syncopated
+        node.state = cycle < 0.65 ? "warning" : cycle < 1.75 ? "active" : "dormant";
+      }
+
+      if (node.state === "active") {
+        const disc = planisphereDiscs[node.discIndex];
+        if (disc) {
+          const delta = Math.abs(normalizedAngleDelta(node.angle - -Math.PI / 2));
+          if (delta <= node.span * 0.75) {
+            disc.dampenedTimer = Math.max(disc.dampenedTimer, 0.25);
+          }
+        }
+      }
+    });
+  }
+
+  function drawIrregularMultiHazards(context, geometry, seconds) {
+    if (currentLevel === 0) return;
+
+    context.save();
+    irregularDampenerNodes.forEach((node, idx) => {
+      if (node.state === "dormant") return;
+      const disc = planisphereDiscs[node.discIndex];
+      if (!disc) return;
+      const r = geometry.outerRadius * disc.radius;
+      const startA = node.angle - node.span * 0.5;
+      const endA = node.angle + node.span * 0.5;
+      const isActive = node.state === "active";
+      const pulse = 0.55 + Math.sin(seconds * (isActive ? 14 : 6) + idx) * 0.45;
+
+      // Check for overlapping hazard zones with other active/warning nodes
+      const overlapping = irregularDampenerNodes.some(
+        (other, oIdx) =>
+          oIdx !== idx &&
+          other.state !== "dormant" &&
+          Math.abs(other.discIndex - node.discIndex) <= 1 &&
+          Math.abs(normalizedAngleDelta(other.angle - node.angle)) <= 0.45,
+      );
+
+      context.strokeStyle = overlapping
+        ? `rgba(255, 86, 132, ${0.55 + pulse * 0.4})`
+        : isActive
+          ? `rgba(255, 112, 112, ${0.5 + pulse * 0.4})`
+          : `rgba(255, 198, 96, ${0.35 + pulse * 0.4})`;
+      context.lineWidth = overlapping ? 6.5 : isActive ? 4.8 : 3;
+      context.beginPath();
+      context.ellipse(
+        geometry.centerX,
+        geometry.centerY,
+        r,
+        r * geometry.perspective,
+        0,
+        startA,
+        endA,
+      );
+      context.stroke();
+    });
+    context.restore();
+  }
+
   function updateMultiDiscSyncEngine(deltaTime) {
     let synced = 0;
     planisphereDiscs.forEach((disc, idx) => {
@@ -3111,6 +3198,7 @@
     drawStageMechanicalTrain(context, geometry);
     drawShatteredConstellation(context, geometry, time);
     drawPrecisionTimingAndCountdown(context, geometry, time);
+    drawIrregularMultiHazards(context, geometry, time);
     drawMultiDiscSyncIndicators(context, geometry, time);
     drawNetworkConnections(context, geometry, time);
 
@@ -5137,6 +5225,7 @@
     updateCamera(deltaTime, performance.now() / 1000);
     updateConstellationReconstruction(deltaTime);
     updatePrecisionMechanics(deltaTime);
+    updateIrregularMultiHazards(deltaTime, performance.now() / 1000);
     updateMultiDiscSyncEngine(deltaTime);
     updateThirdPortalActivation(deltaTime);
 

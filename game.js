@@ -18,6 +18,133 @@
   const transitionContext = transitionLayer.getContext("2d");
   const starField = [];
   const particleField = [];
+  const cameraState = {
+    x: 0,
+    y: 0,
+    targetX: 0,
+    targetY: 0,
+    maxPanX: 32,
+    maxPanY: 20,
+  };
+  const observatoryPlanets = [
+    {
+      x: 0.14,
+      y: 0.2,
+      radius: 0.068,
+      depth: 0.1,
+      coreColor: "#8ec5ff",
+      midColor: "#31538a",
+      darkColor: "#111b36",
+      rimColor: "rgba(166, 218, 255, 0.55)",
+      hasRing: true,
+      ringTilt: -0.34,
+      ringColor: "rgba(218, 198, 152, 0.42)",
+    },
+    {
+      x: 0.86,
+      y: 0.18,
+      radius: 0.042,
+      depth: 0.13,
+      coreColor: "#ffe3b8",
+      midColor: "#b87948",
+      darkColor: "#2e1a18",
+      rimColor: "rgba(255, 224, 178, 0.5)",
+      hasRing: false,
+    },
+    {
+      x: 0.82,
+      y: 0.79,
+      radius: 0.032,
+      depth: 0.16,
+      coreColor: "#b4f0e8",
+      midColor: "#3d7e82",
+      darkColor: "#102830",
+      rimColor: "rgba(155, 244, 232, 0.45)",
+      hasRing: false,
+    },
+  ];
+  const brokenStructures = [
+    {
+      type: "arch",
+      x: 0.11,
+      y: 0.72,
+      scale: 0.9,
+      depth: 0.24,
+      angle: -0.18,
+      driftSpeed: 0.22,
+      phase: 0.4,
+    },
+    {
+      type: "astrolabe",
+      x: 0.88,
+      y: 0.46,
+      scale: 0.85,
+      depth: 0.28,
+      angle: 0.25,
+      driftSpeed: 0.18,
+      phase: 1.9,
+    },
+    {
+      type: "obelisk",
+      x: 0.21,
+      y: 0.38,
+      scale: 0.75,
+      depth: 0.22,
+      angle: 0.32,
+      driftSpeed: 0.25,
+      phase: 3.1,
+    },
+  ];
+  const suspendedPlatforms = [
+    { x: 0.16, y: 0.84, width: 0.11, depth: 0.34, phase: 0.7, crystalColor: "#78e6ff" },
+    { x: 0.84, y: 0.68, width: 0.095, depth: 0.36, phase: 2.3, crystalColor: "#f2ca7e" },
+    { x: 0.24, y: 0.16, width: 0.08, depth: 0.31, phase: 4.1, crystalColor: "#9ef6dc" },
+  ];
+  const constellationFragments = [
+    {
+      x: 0.32,
+      y: 0.17,
+      depth: 0.26,
+      color: "164, 224, 255",
+      phase: 0.5,
+      nodes: [
+        { dx: -0.04, dy: 0.01 },
+        { dx: -0.01, dy: -0.025 },
+        { dx: 0.025, dy: -0.01 },
+        { dx: 0.045, dy: 0.02 },
+      ],
+    },
+    {
+      x: 0.72,
+      y: 0.26,
+      depth: 0.29,
+      color: "245, 206, 132",
+      phase: 2.1,
+      nodes: [
+        { dx: -0.035, dy: -0.015 },
+        { dx: 0.0, dy: -0.03 },
+        { dx: 0.03, dy: 0.0 },
+        { dx: 0.01, dy: 0.03 },
+      ],
+    },
+    {
+      x: 0.68,
+      y: 0.82,
+      depth: 0.33,
+      color: "152, 240, 220",
+      phase: 3.8,
+      nodes: [
+        { dx: -0.03, dy: 0.015 },
+        { dx: 0.0, dy: -0.02 },
+        { dx: 0.035, dy: -0.005 },
+      ],
+    },
+  ];
+  const observatoryNebulae = [
+    { x: 0.22, y: 0.28, rx: 0.26, ry: 0.14, depth: 0.12, color: "78, 128, 224", alpha: 0.11, phase: 0.2 },
+    { x: 0.78, y: 0.34, rx: 0.24, ry: 0.16, depth: 0.15, color: "212, 152, 92", alpha: 0.09, phase: 1.8 },
+    { x: 0.52, y: 0.78, rx: 0.3, ry: 0.15, depth: 0.18, color: "86, 186, 198", alpha: 0.1, phase: 3.4 },
+  ];
   const planisphereDiscs = [
     {
       id: "outer",
@@ -3274,6 +3401,7 @@
         x: Math.random(),
         y: Math.random(),
         radius: Math.random() * 1.05 + 0.35,
+        depth: Math.random() * 0.26 + 0.08,
         phase: Math.random() * Math.PI * 2,
         frequency: Math.random() * 1.1 + 0.35,
         opacity: Math.random() * 0.45 + 0.35,
@@ -3286,6 +3414,7 @@
         x: Math.random(),
         y: Math.random(),
         size: Math.random() * 9 + 5,
+        depth: Math.random() * 0.28 + 0.18,
         speed: Math.random() * 7 + 2,
         phase: Math.random() * Math.PI * 2,
         opacity: Math.random() * 0.28 + 0.12,
@@ -4381,6 +4510,8 @@
   function update(deltaTime) {
     if (gameMode === "paused" || gameMode === "complete") return;
 
+    updateCamera(deltaTime, performance.now() / 1000);
+
     for (let i = feedbackEffects.length - 1; i >= 0; i -= 1) {
       const effect = feedbackEffects[i];
       effect.age += deltaTime;
@@ -4483,6 +4614,213 @@
     updateHazardHud();
   }
 
+  function getParallaxOffset(depth) {
+    return {
+      x: -cameraState.x * depth,
+      y: -cameraState.y * depth,
+    };
+  }
+
+  function updateCamera(deltaTime, seconds) {
+    if (!motionEnabled) {
+      cameraState.x = 0;
+      cameraState.y = 0;
+      return;
+    }
+
+    const driftX = Math.sin(seconds * 0.16) * 7;
+    const driftY = Math.cos(seconds * 0.12) * 5;
+    const goalX = cameraState.targetX + driftX;
+    const goalY = cameraState.targetY + driftY;
+    const smoothing = 1 - Math.exp(-deltaTime * 3.2);
+    cameraState.x += (goalX - cameraState.x) * smoothing;
+    cameraState.y += (goalY - cameraState.y) * smoothing;
+  }
+
+  function drawObservatoryEnvironment(context, seconds) {
+    const minDim = Math.min(viewWidth, viewHeight);
+
+    // 1. Distant Planets
+    observatoryPlanets.forEach((planet) => {
+      const shift = getParallaxOffset(planet.depth);
+      const px = planet.x * viewWidth + shift.x;
+      const py = planet.y * viewHeight + shift.y;
+      const r = planet.radius * minDim;
+
+      context.save();
+      const grad = context.createRadialGradient(
+        px - r * 0.32,
+        py - r * 0.32,
+        r * 0.08,
+        px,
+        py,
+        r,
+      );
+      grad.addColorStop(0, planet.coreColor);
+      grad.addColorStop(0.55, planet.midColor);
+      grad.addColorStop(1, planet.darkColor);
+
+      context.fillStyle = grad;
+      context.beginPath();
+      context.arc(px, py, r, 0, Math.PI * 2);
+      context.fill();
+
+      context.strokeStyle = planet.rimColor;
+      context.lineWidth = 1.4;
+      context.beginPath();
+      context.arc(px, py, r + 0.5, -Math.PI * 0.85, Math.PI * 0.15);
+      context.stroke();
+
+      if (planet.hasRing) {
+        context.translate(px, py);
+        context.rotate(planet.ringTilt);
+        context.strokeStyle = planet.ringColor;
+        context.lineWidth = Math.max(1.5, r * 0.08);
+        context.beginPath();
+        context.ellipse(0, 0, r * 1.85, r * 0.42, 0, 0, Math.PI * 2);
+        context.stroke();
+      }
+      context.restore();
+    });
+
+    // 2. Glowing Constellation Fragments
+    constellationFragments.forEach((frag) => {
+      const shift = getParallaxOffset(frag.depth);
+      const cx = frag.x * viewWidth + shift.x;
+      const cy = frag.y * viewHeight + shift.y + Math.sin(seconds * 0.45 + frag.phase) * 4;
+      const pulse = 0.55 + Math.sin(seconds * 1.2 + frag.phase) * 0.25;
+
+      context.save();
+      context.strokeStyle = `rgba(${frag.color}, ${0.26 * pulse})`;
+      context.lineWidth = 1.1;
+      context.beginPath();
+      frag.nodes.forEach((node, idx) => {
+        const nx = cx + node.dx * minDim;
+        const ny = cy + node.dy * minDim;
+        if (idx === 0) context.moveTo(nx, ny);
+        else context.lineTo(nx, ny);
+      });
+      context.stroke();
+
+      frag.nodes.forEach((node, idx) => {
+        const nx = cx + node.dx * minDim;
+        const ny = cy + node.dy * minDim;
+        const nodeR = idx === 1 ? 2.6 : 1.9;
+        context.fillStyle = `rgba(${frag.color}, ${0.85 * pulse})`;
+        context.beginPath();
+        context.arc(nx, ny, nodeR, 0, Math.PI * 2);
+        context.fill();
+      });
+      context.restore();
+    });
+
+    // 3. Broken Astronomical Structures
+    brokenStructures.forEach((item) => {
+      const shift = getParallaxOffset(item.depth);
+      const bx = item.x * viewWidth + shift.x;
+      const by = item.y * viewHeight + shift.y + Math.sin(seconds * 0.35 + item.phase) * 6;
+      const s = item.scale * minDim * 0.055;
+      const rot = item.angle + Math.sin(seconds * item.driftSpeed + item.phase) * 0.06;
+
+      context.save();
+      context.translate(bx, by);
+      context.rotate(rot);
+      context.strokeStyle = "rgba(180, 198, 228, 0.34)";
+      context.fillStyle = "rgba(28, 38, 66, 0.65)";
+      context.lineWidth = 1.3;
+
+      if (item.type === "arch") {
+        context.beginPath();
+        context.arc(0, 0, s, Math.PI * 1.05, Math.PI * 1.82);
+        context.stroke();
+        context.fillRect(-s * 1.08, -s * 0.1, s * 0.24, s * 0.9);
+      } else if (item.type === "astrolabe") {
+        context.strokeStyle = "rgba(225, 192, 128, 0.38)";
+        context.beginPath();
+        context.arc(0, 0, s * 0.95, 0.3, Math.PI * 1.45);
+        context.stroke();
+        context.beginPath();
+        context.arc(0, 0, s * 0.62, Math.PI * 0.7, Math.PI * 1.9);
+        context.stroke();
+      } else {
+        context.beginPath();
+        context.moveTo(-s * 0.18, s * 0.75);
+        context.lineTo(-s * 0.12, -s * 0.65);
+        context.lineTo(s * 0.06, -s * 0.85);
+        context.lineTo(s * 0.18, s * 0.75);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      }
+      context.restore();
+    });
+
+    // 4. Suspended Platforms
+    suspendedPlatforms.forEach((plat) => {
+      const shift = getParallaxOffset(plat.depth);
+      const px = plat.x * viewWidth + shift.x;
+      const py = plat.y * viewHeight + shift.y + Math.sin(seconds * 0.5 + plat.phase) * 5;
+      const w = plat.width * viewWidth;
+      const h = Math.max(8, w * 0.14);
+
+      context.save();
+      // Faint energy tether
+      const tetherGrad = context.createLinearGradient(px, py + h, px, py + h + 42);
+      tetherGrad.addColorStop(0, plat.crystalColor);
+      tetherGrad.addColorStop(1, "rgba(120, 230, 255, 0)");
+      context.strokeStyle = tetherGrad;
+      context.globalAlpha = 0.28;
+      context.lineWidth = 1.2;
+      context.beginPath();
+      context.moveTo(px, py + h);
+      context.lineTo(px, py + h + 42);
+      context.stroke();
+
+      context.globalAlpha = 0.82;
+      context.fillStyle = "rgba(24, 34, 58, 0.85)";
+      context.strokeStyle = "rgba(196, 214, 244, 0.38)";
+      context.lineWidth = 1.2;
+      context.beginPath();
+      context.moveTo(px - w * 0.5, py);
+      context.lineTo(px + w * 0.5, py);
+      context.lineTo(px + w * 0.32, py + h);
+      context.lineTo(px - w * 0.32, py + h);
+      context.closePath();
+      context.fill();
+      context.stroke();
+
+      // Glowing underside crystal
+      context.fillStyle = plat.crystalColor;
+      context.beginPath();
+      context.moveTo(px - w * 0.1, py + h);
+      context.lineTo(px + w * 0.1, py + h);
+      context.lineTo(px, py + h + 9);
+      context.closePath();
+      context.fill();
+      context.restore();
+    });
+  }
+
+  function drawAtmosphericEffects(context, seconds) {
+    observatoryNebulae.forEach((cloud) => {
+      const shift = getParallaxOffset(cloud.depth);
+      const cx = cloud.x * viewWidth + shift.x + Math.sin(seconds * 0.09 + cloud.phase) * 14;
+      const cy = cloud.y * viewHeight + shift.y + Math.cos(seconds * 0.07 + cloud.phase) * 10;
+      const r = Math.max(cloud.rx * viewWidth, cloud.ry * viewHeight);
+
+      context.save();
+      const grad = context.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+      grad.addColorStop(0, `rgba(${cloud.color}, ${cloud.alpha})`);
+      grad.addColorStop(0.55, `rgba(${cloud.color}, ${cloud.alpha * 0.35})`);
+      grad.addColorStop(1, `rgba(${cloud.color}, 0)`);
+      context.fillStyle = grad;
+      context.beginPath();
+      context.arc(cx, cy, r, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    });
+  }
+
   function render(timestamp) {
     if (sceneTransitionActive) {
       context.drawImage(backgroundLayer, 0, 0, viewWidth, viewHeight);
@@ -4506,10 +4844,27 @@
     }
 
     const seconds = motionEnabled ? timestamp / 1000 : 0;
+    drawAtmosphericEffects(context, seconds);
+
+    starField.forEach((star) => {
+      const shift = getParallaxOffset(star.depth || 0.15);
+      const sx = (star.x * viewWidth + shift.x + viewWidth) % viewWidth;
+      const sy = (star.y * viewHeight + shift.y + viewHeight) % viewHeight;
+      const twinkle = (Math.sin(seconds * star.frequency + star.phase) + 1) / 2;
+      context.fillStyle = `rgba(${star.color}, ${star.opacity * (0.45 + twinkle * 0.55)})`;
+      context.beginPath();
+      context.arc(sx, sy, star.radius, 0, Math.PI * 2);
+      context.fill();
+    });
+
+    drawObservatoryEnvironment(context, seconds);
+
     particleField.forEach((particle) => {
-      const y = (particle.y * viewHeight - seconds * particle.speed) % viewHeight;
+      const shift = getParallaxOffset(particle.depth || 0.22);
+      const y = (particle.y * viewHeight - seconds * particle.speed + shift.y) % viewHeight;
       const x =
         particle.x * viewWidth +
+        shift.x +
         Math.sin(seconds * 0.22 + particle.phase) * viewWidth * 0.012;
       const opacity = particle.opacity * (0.72 + Math.sin(seconds + particle.phase) * 0.28);
       context.globalAlpha = opacity;
@@ -4520,14 +4875,6 @@
         particle.size,
         particle.size,
       );
-    });
-
-    starField.forEach((star) => {
-      const twinkle = (Math.sin(seconds * star.frequency + star.phase) + 1) / 2;
-      context.fillStyle = `rgba(${star.color}, ${star.opacity * (0.45 + twinkle * 0.55)})`;
-      context.beginPath();
-      context.arc(star.x * viewWidth, star.y * viewHeight, star.radius, 0, Math.PI * 2);
-      context.fill();
     });
 
     context.globalAlpha = 1;
@@ -4643,6 +4990,15 @@
       previousTime = 0;
       accumulator = 0;
     }
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (!motionEnabled || viewWidth <= 0 || viewHeight <= 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const normX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    const normY = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+    cameraState.targetX = Math.max(-1, Math.min(1, normX)) * cameraState.maxPanX;
+    cameraState.targetY = Math.max(-1, Math.min(1, normY)) * cameraState.maxPanY;
   });
 
   resizeCanvas();

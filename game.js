@@ -327,6 +327,8 @@
     waves: [],
     shields: [],
   };
+  let gravityMode = "NORMAL"; // NORMAL | LOW | REVERSE
+  let gravityCrystals = [];
   const ancientTelescope = {
     active: false,
     interacting: false,
@@ -486,6 +488,15 @@
     ancientTelescope.rings[0].angle = 0.2;
     ancientTelescope.rings[1].angle = 1.1;
     ancientTelescope.rings[2].angle = 2.0;
+
+    gravityMode = "NORMAL";
+    gravityCrystals = currentLevelIdx === 2
+      ? [
+          { x: 0.28, y: 0.62, type: "LOW", color: "#f5cf73", active: false },
+          { x: 0.52, y: 0.50, type: "REVERSE", color: "#8ce0d6", active: false },
+          { x: 0.72, y: 0.38, type: "STABILIZE", color: "#c8b4ff", active: false },
+        ]
+      : [];
 
     lvl.platforms.forEach((p, idx) => {
       p.baseX = p.x;
@@ -706,13 +717,14 @@
       }
     }
 
-    if (keys.jump && player.onGround && interactingMechIdx < 0) {
-      player.vy = -0.58;
+    if (keys.jump && player.onGround && interactingMechIdx < 0 && !ancientTelescope.interacting) {
+      player.vy = gravityMode === "REVERSE" ? 0.50 : gravityMode === "LOW" ? -0.52 : -0.58;
       player.onGround = false;
       emitBurst(player.x, player.y + 0.02, "#f5cf73");
     }
 
-    player.vy += 1.38 * dt; // gravity
+    const gravAccel = gravityMode === "REVERSE" ? -1.15 : gravityMode === "LOW" ? 0.72 : 1.38;
+    player.vy += gravAccel * dt; // gravity
     const prevY = player.y;
     player.wasOnGround = player.onGround;
     player.x = Math.max(0.03, Math.min(0.97, player.x + player.vx * dt));
@@ -1316,6 +1328,29 @@
       }
     }
 
+    // Gravity Crystals Rendering (Level 3)
+    gravityCrystals.forEach((gc) => {
+      const gx = gc.x * viewW;
+      const gy = gc.y * viewH;
+      ctx.save();
+      ctx.fillStyle = gc.color;
+      ctx.globalAlpha = gc.active ? 1 : 0.65;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 14);
+      ctx.lineTo(gx + 9, gy);
+      ctx.lineTo(gx, gy + 14);
+      ctx.lineTo(gx - 9, gy);
+      ctx.closePath();
+      ctx.fill();
+      if (Math.hypot(player.x - gc.x, player.y - gc.y) < 0.08) {
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`PRESS E · ${gc.type}`, gx, gy + 26);
+      }
+      ctx.restore();
+    });
+
     // Ancient Telescope Mechanism (Level 3)
     if (ancientTelescope.active) {
       const tx = ancientTelescope.x * viewW;
@@ -1537,6 +1572,20 @@
       ancientTelescope.selectedRing = (ancientTelescope.selectedRing + 1) % 3;
     }
     if (e.code === "KeyE" && gameMode === "playing") {
+      const nearCrystal = gravityCrystals.find((gc) => Math.hypot(player.x - gc.x, player.y - gc.y) < 0.08);
+      if (nearCrystal) {
+        nearCrystal.active = true;
+        if (nearCrystal.type === "LOW" || nearCrystal.type === "REVERSE") {
+          gravityMode = gravityMode === nearCrystal.type ? "NORMAL" : nearCrystal.type;
+        }
+        soundEngine.playMarimba("G", 5, 0.25);
+        emitBurst(nearCrystal.x, nearCrystal.y, nearCrystal.color);
+        showToast(`✦ Gravity Mode: ${gravityMode}`);
+        if (gravityCrystals.every((c) => c.active)) {
+          hudObjectiveText.textContent = "DISCOVER THE BROKEN CELESTIAL CORE.";
+        }
+        return;
+      }
       if (
         ancientTelescope.active &&
         Math.hypot(player.x - ancientTelescope.x, player.y - ancientTelescope.y) < 0.09

@@ -5976,20 +5976,35 @@
 
     // 2. Enormous Rotating Astronomical Rings
     const ringSpecs = [
-      { r: 0.44, speed: 0.045, color: "rgba(245, 207, 115, 0.22)", dash: [14, 10] },
-      { r: 0.52, speed: -0.032, color: "rgba(140, 224, 214, 0.18)", dash: [8, 14] },
-      { r: 0.6, speed: 0.022, color: "rgba(200, 180, 255, 0.14)", dash: [22, 12] },
+      { r: 0.44, speed: 0.045, width: 1.8, color: "rgba(245, 207, 115, 0.24)", dash: [14, 10], markers: 4 },
+      { r: 0.52, speed: -0.032, width: 2.2, color: "rgba(140, 224, 214, 0.22)", dash: [8, 14], markers: 6 },
+      { r: 0.6, speed: 0.022, width: 1.4, color: "rgba(245, 207, 115, 0.16)", dash: [22, 12], markers: 3 },
+      { r: 0.67, speed: -0.016, width: 1.1, color: "rgba(140, 224, 214, 0.14)", dash: [4, 10], markers: 5 },
     ];
     ringSpecs.forEach((ring) => {
       context.save();
       context.translate(cx, cy);
       context.rotate(seconds * ring.speed);
+      context.shadowColor = ring.color;
+      context.shadowBlur = 8;
       context.strokeStyle = ring.color;
-      context.lineWidth = 1.6;
+      context.lineWidth = ring.width;
       context.setLineDash(ring.dash);
       context.beginPath();
       context.ellipse(0, 0, minDim * ring.r, minDim * ring.r * 0.78, 0, 0, Math.PI * 2);
       context.stroke();
+      context.setLineDash([]);
+
+      // Decorative orbital markers
+      context.fillStyle = ring.color;
+      for (let m = 0; m < ring.markers; m += 1) {
+        const ma = (m / ring.markers) * Math.PI * 2;
+        const mx = Math.cos(ma) * minDim * ring.r;
+        const my = Math.sin(ma) * minDim * ring.r * 0.78;
+        context.beginPath();
+        context.arc(mx, my, 2.4, 0, Math.PI * 2);
+        context.fill();
+      }
       context.restore();
     });
 

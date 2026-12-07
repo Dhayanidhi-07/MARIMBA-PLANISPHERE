@@ -55,9 +55,28 @@
               </div>
               <p id="puzzle-message" role="status" aria-live="polite">Tune each ring, then align its star.</p>
             </div>
+            <div class="sequence-tracker" id="sequence-tracker" hidden>
+              <div class="tracker-heading">
+                <span id="sequence-phrase-title">PHRASE I · LUNAR TRIAD</span>
+                <output id="sequence-progress-count">0 / 3</output>
+              </div>
+              <div class="sequence-round-bar">
+                <span id="sequence-round-label">CHALLENGE 1 OF 3</span>
+                <div class="sequence-progress-meter" aria-hidden="true">
+                  <span id="sequence-progress-fill"></span>
+                </div>
+              </div>
+              <div class="sequence-notes" id="sequence-notes" aria-label="Musical sequence notes"></div>
+              <div class="sequence-actions">
+                <button class="sequence-btn" id="replay-sequence-button" type="button">▶ LISTEN</button>
+                <button class="sequence-btn" id="hint-sequence-button" type="button">✦ HINT</button>
+              </div>
+              <p id="sequence-message" role="status" aria-live="polite">Listen to the lunar harmonics, then reproduce the sequence.</p>
+            </div>
             <div class="chamber-objective" id="chamber-objective" hidden>
-              <span>RESONANCE CHAMBER</span>
-              <p>Turn the rings and watch the crystal waves answer.</p>
+              <span>FREE RESONANCE CHAMBER</span>
+              <p>Turn the rings, strike notes freely, and watch the crystal waves answer.</p>
+              <button class="sequence-btn" id="start-sequence-button" type="button">✦ START SEQUENCE CHALLENGE</button>
             </div>
           </div>
 
@@ -85,11 +104,13 @@
           <div class="control-deck" aria-label="Planisphere disc and pitch controls">
             <div class="disc-controls" id="disc-controls" role="group" aria-label="Four-disc rotation controls">
               <div class="disc-control-card is-selected" data-disc-card="0" style="--disc-accent: #f5cf73; --disc-glow: rgba(245, 207, 115, 0.45);">
-                <button class="disc-select-button" type="button" data-select-disc="0" aria-pressed="true">
-                  <span class="disc-swatch" aria-hidden="true"></span>
-                  <span class="disc-title"><small>I</small>OUTER</span>
-                  <span class="disc-pitch-badge" data-disc-pitch="0">C</span>
-                </button>
+                <div class="disc-card-header">
+                  <button class="disc-select-button" type="button" data-select-disc="0" aria-pressed="true">
+                    <span class="disc-swatch" aria-hidden="true"></span>
+                    <span class="disc-title"><small>I</small>OUTER</span>
+                  </button>
+                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="0" data-disc-pitch="0" aria-label="Strike Outer disc note" title="Strike current note">C</button>
+                </div>
                 <div class="disc-rotate-row">
                   <button class="disc-rotate-btn" type="button" data-rotate-disc="0" data-dir="-1" aria-label="Rotate Outer disc counter-clockwise">↺</button>
                   <div class="disc-dial-readout">
@@ -101,11 +122,13 @@
               </div>
 
               <div class="disc-control-card" data-disc-card="1" style="--disc-accent: #8ce0d6; --disc-glow: rgba(140, 224, 214, 0.45);">
-                <button class="disc-select-button" type="button" data-select-disc="1" aria-pressed="false">
-                  <span class="disc-swatch" aria-hidden="true"></span>
-                  <span class="disc-title"><small>II</small>ORBIT</span>
-                  <span class="disc-pitch-badge" data-disc-pitch="1">C</span>
-                </button>
+                <div class="disc-card-header">
+                  <button class="disc-select-button" type="button" data-select-disc="1" aria-pressed="false">
+                    <span class="disc-swatch" aria-hidden="true"></span>
+                    <span class="disc-title"><small>II</small>ORBIT</span>
+                  </button>
+                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="1" data-disc-pitch="1" aria-label="Strike Orbit disc note" title="Strike current note">C</button>
+                </div>
                 <div class="disc-rotate-row">
                   <button class="disc-rotate-btn" type="button" data-rotate-disc="1" data-dir="-1" aria-label="Rotate Orbit disc counter-clockwise">↺</button>
                   <div class="disc-dial-readout">
@@ -117,11 +140,13 @@
               </div>
 
               <div class="disc-control-card" data-disc-card="2" style="--disc-accent: #e5b35e; --disc-glow: rgba(229, 179, 94, 0.45);">
-                <button class="disc-select-button" type="button" data-select-disc="2" aria-pressed="false">
-                  <span class="disc-swatch" aria-hidden="true"></span>
-                  <span class="disc-title"><small>III</small>INNER</span>
-                  <span class="disc-pitch-badge" data-disc-pitch="2">C</span>
-                </button>
+                <div class="disc-card-header">
+                  <button class="disc-select-button" type="button" data-select-disc="2" aria-pressed="false">
+                    <span class="disc-swatch" aria-hidden="true"></span>
+                    <span class="disc-title"><small>III</small>INNER</span>
+                  </button>
+                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="2" data-disc-pitch="2" aria-label="Strike Inner disc note" title="Strike current note">C</button>
+                </div>
                 <div class="disc-rotate-row">
                   <button class="disc-rotate-btn" type="button" data-rotate-disc="2" data-dir="-1" aria-label="Rotate Inner disc counter-clockwise">↺</button>
                   <div class="disc-dial-readout">
@@ -133,11 +158,13 @@
               </div>
 
               <div class="disc-control-card" data-disc-card="3" style="--disc-accent: #c8b4ff; --disc-glow: rgba(200, 180, 255, 0.45);">
-                <button class="disc-select-button" type="button" data-select-disc="3" aria-pressed="false">
-                  <span class="disc-swatch" aria-hidden="true"></span>
-                  <span class="disc-title"><small>IV</small>CORE</span>
-                  <span class="disc-pitch-badge" data-disc-pitch="3">C</span>
-                </button>
+                <div class="disc-card-header">
+                  <button class="disc-select-button" type="button" data-select-disc="3" aria-pressed="false">
+                    <span class="disc-swatch" aria-hidden="true"></span>
+                    <span class="disc-title"><small>IV</small>CORE</span>
+                  </button>
+                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="3" data-disc-pitch="3" aria-label="Strike Core disc note" title="Strike current note">C</button>
+                </div>
                 <div class="disc-rotate-row">
                   <button class="disc-rotate-btn" type="button" data-rotate-disc="3" data-dir="-1" aria-label="Rotate Core disc counter-clockwise">↺</button>
                   <div class="disc-dial-readout">
@@ -266,9 +293,10 @@
             <h2 id="how-to-title">How to play</h2>
             <ol class="instruction-list">
               <li><span>01</span><p>Drag any of the four rings directly, or use its individual ↺ / ↻ controls to rotate.</p></li>
-              <li><span>02</span><p>Tune Outer (C), Orbit (E), Inner (G), and Core (B) using the pitch dock.</p></li>
-              <li><span>03</span><p>Align each ring's glowing pitch indicator with the diamond star at the top.</p></li>
-              <li><span>04</span><p>Press 1–4 to select a disc, ←/→ (or A/D) to rotate, and ↑/↓ (or W/S) to change pitch.</p></li>
+              <li><span>02</span><p>Tune Outer (C), Orbit (E), Inner (G), and Core (B) using the pitch dock, or click a ring's note badge to strike it.</p></li>
+              <li><span>03</span><p>Align each ring's glowing pitch indicator with the diamond star at the top in Level I.</p></li>
+              <li><span>04</span><p>In Chambers II &amp; III, listen to each harmonic sequence, select the matching disc, and reproduce the notes in order.</p></li>
+              <li><span>05</span><p>Press 1–4 to select a disc, Space to strike its note, ←/→ to rotate, and ↑/↓ to change pitch.</p></li>
             </ol>
           </div>
         </section>
@@ -306,14 +334,17 @@
         >
           <div class="menu-panel sub-panel compact-panel completion-panel">
             <span class="title-mark" aria-hidden="true">✦</span>
-            <p class="eyebrow">CONSTELLATION ALIGNED</p>
+            <p class="eyebrow" id="completion-eyebrow">CONSTELLATION ALIGNED</p>
             <h2 id="completion-title">The portal awakens</h2>
-            <p class="completion-copy">The first celestial passage opens. The amphitheater remembers its song.</p>
+            <p class="completion-copy" id="completion-copy">The first celestial passage opens. The amphitheater remembers its song.</p>
             <button class="menu-button primary-button" id="replay-button" type="button">
               <span>PLAY AGAIN</span>
             </button>
             <button class="menu-button" id="enter-chamber-button" type="button">
-              <span>ENTER RESONANCE CHAMBER</span><span class="button-arrow" aria-hidden="true">›</span>
+              <span id="enter-chamber-label">ENTER RESONANCE CHAMBER</span><span class="button-arrow" aria-hidden="true">›</span>
+            </button>
+            <button class="menu-button" id="free-resonance-button" type="button" hidden>
+              <span>FREE RESONANCE PLAY</span><span class="button-arrow" aria-hidden="true">›</span>
             </button>
             <button class="menu-button" id="complete-menu-button" type="button">
               <span>MAIN MENU</span><span class="button-arrow" aria-hidden="true">›</span>

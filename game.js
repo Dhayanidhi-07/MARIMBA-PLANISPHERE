@@ -148,6 +148,16 @@
   const overlayScreens = Array.from(document.querySelectorAll(".overlay-screen"));
   const gameHud = document.getElementById("game-hud");
   const puzzleTracker = document.getElementById("puzzle-tracker");
+  const sequenceTracker = document.getElementById("sequence-tracker");
+  const sequencePhraseTitle = document.getElementById("sequence-phrase-title");
+  const sequenceProgressCount = document.getElementById("sequence-progress-count");
+  const sequenceRoundLabel = document.getElementById("sequence-round-label");
+  const sequenceProgressFill = document.getElementById("sequence-progress-fill");
+  const sequenceNotesContainer = document.getElementById("sequence-notes");
+  const sequenceMessage = document.getElementById("sequence-message");
+  const replaySequenceButton = document.getElementById("replay-sequence-button");
+  const hintSequenceButton = document.getElementById("hint-sequence-button");
+  const startSequenceButton = document.getElementById("start-sequence-button");
   const chamberObjective = document.getElementById("chamber-objective");
   const hudLevelName = document.getElementById("hud-level-name");
   const hudLevelNumber = document.getElementById("hud-level-number");
@@ -165,24 +175,95 @@
   const constellationSteps = Array.from(document.querySelectorAll("[data-constellation-step]"));
   const discCards = Array.from(document.querySelectorAll("[data-disc-card]"));
   const discSelectButtons = Array.from(document.querySelectorAll("[data-select-disc]"));
+  const discStrikeButtons = Array.from(document.querySelectorAll("[data-strike-disc]"));
   const discRotateButtons = Array.from(document.querySelectorAll("[data-rotate-disc]"));
   const discPitchBadges = Array.from(document.querySelectorAll("[data-disc-pitch]"));
   const discAngleOutputs = Array.from(document.querySelectorAll("[data-disc-angle]"));
   const discTuneCues = Array.from(document.querySelectorAll("[data-disc-cue]"));
   const alignmentCountOutput = document.getElementById("alignment-count");
   const puzzleMessage = document.getElementById("puzzle-message");
+  const completionEyebrow = document.getElementById("completion-eyebrow");
+  const completionTitle = document.getElementById("completion-title");
+  const completionCopy = document.getElementById("completion-copy");
+  const enterChamberButton = document.getElementById("enter-chamber-button");
+  const enterChamberLabel = document.getElementById("enter-chamber-label");
+  const freeResonanceButton = document.getElementById("free-resonance-button");
   const transitionCurtain = document.getElementById("scene-transition");
   const levels = [
     { name: "The First Resonance", number: "LEVEL I" },
     { name: "The Silver Orbit", number: "LEVEL II" },
     { name: "The Sunken Scale", number: "LEVEL III" },
   ];
+  const sequenceChallenges = {
+    1: [
+      {
+        title: "PHRASE I · LUNAR TRIAD",
+        notes: [
+          { disc: 0, pitch: "C" },
+          { disc: 1, pitch: "E" },
+          { disc: 2, pitch: "G" },
+        ],
+      },
+      {
+        title: "PHRASE II · SILVER CASCADE",
+        notes: [
+          { disc: 1, pitch: "E" },
+          { disc: 2, pitch: "G" },
+          { disc: 3, pitch: "B" },
+          { disc: 1, pitch: "D" },
+        ],
+      },
+      {
+        title: "PHRASE III · TIDAL TETRAD",
+        notes: [
+          { disc: 0, pitch: "C" },
+          { disc: 1, pitch: "G" },
+          { disc: 2, pitch: "A" },
+          { disc: 3, pitch: "B" },
+          { disc: 2, pitch: "E" },
+        ],
+      },
+    ],
+    2: [
+      {
+        title: "PHRASE I · SUNKEN ECHO",
+        notes: [
+          { disc: 0, pitch: "D" },
+          { disc: 2, pitch: "F" },
+          { disc: 1, pitch: "A" },
+          { disc: 3, pitch: "C" },
+        ],
+      },
+      {
+        title: "PHRASE II · ABYSSAL ARPEGGIO",
+        notes: [
+          { disc: 0, pitch: "C" },
+          { disc: 1, pitch: "E" },
+          { disc: 2, pitch: "B" },
+          { disc: 3, pitch: "G" },
+          { disc: 1, pitch: "F" },
+        ],
+      },
+      {
+        title: "PHRASE III · AMPHITHEATER ANTHEM",
+        notes: [
+          { disc: 0, pitch: "C" },
+          { disc: 1, pitch: "D" },
+          { disc: 2, pitch: "G" },
+          { disc: 3, pitch: "B" },
+          { disc: 2, pitch: "A" },
+          { disc: 0, pitch: "C" },
+        ],
+      },
+    ],
+  };
   const pitchNames = ["C", "D", "E", "F", "G", "A", "B"];
   const pitchSemitones = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const indicatorGlowSprites = [];
   const feedbackEffects = [];
   const holdButtonTimers = new Map();
   const portalChordTimers = [];
+  const sequenceTimers = [];
   const particleGlow = document.createElement("canvas");
   const particleGlowContext = particleGlow.getContext("2d");
   let previousTime = 0;
@@ -208,6 +289,12 @@
   let portalActivationStarted = false;
   let portalActivationTimer = 0;
   let portalActivated = false;
+  let sequenceMode = "idle";
+  let sequenceRoundIndex = 0;
+  let sequenceStepIndex = 0;
+  let sequencePlaybackIndex = -1;
+  let sequenceErrorIndex = -1;
+  let sequenceHintRevealed = false;
   let currentScene = "amphitheater";
   let transitionTargetScene = null;
   let sceneTransitionActive = false;
@@ -500,6 +587,42 @@
       src.stop(now + 0.02);
     }
 
+    function playSequenceError(discIndex = 0) {
+      if (!soundEnabled || masterVolume <= 0.001) return;
+      const ctx = ensureContext();
+      const disc = planisphereDiscs[discIndex] || planisphereDiscs[0];
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const output = getOutputNode(ctx, disc.pan);
+      [155, 164].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.16);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.11 - idx * 0.02, now + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+        osc.connect(gain);
+        gain.connect(output);
+        osc.start(now);
+        osc.stop(now + 0.21);
+      });
+    }
+
+    function playSequenceSuccess(notes) {
+      if (!soundEnabled || masterVolume <= 0.001) return;
+      notes.forEach((entry, idx) => {
+        strikeMarimba(entry.disc, entry.pitch, {
+          velocity: 0.76,
+          delay: idx * 0.075,
+          harmonicShimmer: idx === notes.length - 1,
+          withMalletClick: true,
+        });
+      });
+    }
+
     function setEnabled(enabled) {
       soundEnabled = Boolean(enabled);
       if (masterGain && audioCtx) {
@@ -537,6 +660,8 @@
       strikeMarimba,
       playMalletActivation,
       playMechanicalTick,
+      playSequenceError,
+      playSequenceSuccess,
       setEnabled,
       setVolume,
       setScene,
@@ -1550,16 +1675,74 @@
     context.restore();
   }
 
-  function emitDiscRipple(discIndex, strength = 1) {
+  function emitDiscRipple(discIndex, strength = 1, colorOverride = null) {
     const disc = planisphereDiscs[discIndex];
     if (!disc) return;
     feedbackEffects.push({
       type: "ripple",
       discIndex,
-      color: disc.bright,
+      color: colorOverride || disc.bright,
       strength,
       age: 0,
       duration: 0.55,
+    });
+  }
+
+  function emitFloatingNote(discIndex, pitchName, variant = "normal") {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return;
+
+    const geometry = getDiscGeometry();
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const radius = geometry.outerRadius * disc.radius;
+    const ellipseHeight = radius * geometry.perspective;
+    const slot = pitchNames.indexOf(pitchName);
+    const angle = slot >= 0 ? disc.rotation + (slot / 12) * Math.PI * 2 : -Math.PI / 2;
+    const x = variant === "prompt" || variant === "match"
+      ? geometry.centerX + Math.cos(angle) * radius
+      : geometry.centerX;
+    const y = variant === "prompt" || variant === "match"
+      ? geometry.centerY + Math.sin(angle) * ellipseHeight
+      : geometry.centerY - ellipseHeight;
+
+    feedbackEffects.push({
+      type: "note",
+      x,
+      y,
+      vy: -shortSide * (variant === "error" ? 0.04 : 0.085),
+      label: variant === "error" ? `✕ ${pitchName}` : `♪ ${pitchName}`,
+      color: variant === "error" ? "#ff8c91" : variant === "match" ? "#baffec" : disc.bright,
+      age: 0,
+      duration: variant === "error" ? 0.65 : 0.85,
+    });
+  }
+
+  function emitPitchSlotBeacon(discIndex, pitchName) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return;
+    const slot = pitchNames.indexOf(pitchName);
+    if (slot < 0) return;
+
+    feedbackEffects.push({
+      type: "beacon",
+      discIndex,
+      slot,
+      color: disc.bright,
+      age: 0,
+      duration: 0.6,
+    });
+  }
+
+  function emitErrorRipple(discIndex) {
+    emitDiscRipple(discIndex, 1.15, "#ff7b80");
+    const disc = planisphereDiscs[discIndex];
+    if (disc) emitFloatingNote(discIndex, disc.pitch, "error");
+  }
+
+  function emitPhraseSuccessBurst() {
+    planisphereDiscs.forEach((disc, index) => {
+      emitDiscRipple(index, 1.3, "#a8fff0");
+      emitAlignBurst(index);
     });
   }
 
@@ -1740,6 +1923,38 @@
         context.beginPath();
         context.arc(effect.x, effect.y, effect.size * (1 - progress * 0.4), 0, Math.PI * 2);
         context.fill();
+        context.restore();
+      } else if (effect.type === "beacon") {
+        const disc = planisphereDiscs[effect.discIndex];
+        if (!disc) return;
+        const radius = geometry.outerRadius * disc.radius;
+        const angle = disc.rotation + (effect.slot / 12) * Math.PI * 2;
+        const x = geometry.centerX + Math.cos(angle) * radius;
+        const y = geometry.centerY + Math.sin(angle) * radius * geometry.perspective;
+        const ringR = shortSide * (0.012 + progress * 0.028);
+        context.save();
+        context.globalAlpha = alpha;
+        context.strokeStyle = effect.color;
+        context.shadowColor = effect.color;
+        context.shadowBlur = shortSide * 0.02;
+        context.lineWidth = Math.max(1.4, shortSide * 0.004);
+        context.beginPath();
+        context.arc(x, y, ringR, 0, Math.PI * 2);
+        context.stroke();
+        context.restore();
+      } else if (effect.type === "note") {
+        context.save();
+        context.globalAlpha = alpha;
+        context.font = '700 13px "Segoe UI", Arial, sans-serif';
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.lineWidth = 3;
+        context.strokeStyle = "rgba(6, 12, 24, 0.9)";
+        context.strokeText(effect.label, effect.x, effect.y);
+        context.fillStyle = effect.color;
+        context.shadowColor = effect.color;
+        context.shadowBlur = 10;
+        context.fillText(effect.label, effect.x, effect.y);
         context.restore();
       }
     });
@@ -2281,10 +2496,290 @@
     feedbackEffects.length = 0;
   }
 
+  function clearSequenceTimers() {
+    sequenceTimers.splice(0).forEach((id) => window.clearTimeout(id));
+  }
+
+  function getActiveSequenceRounds() {
+    return sequenceChallenges[currentLevel] || sequenceChallenges[1];
+  }
+
+  function getActivePhrase() {
+    const rounds = getActiveSequenceRounds();
+    return rounds[sequenceRoundIndex] || rounds[0];
+  }
+
+  function renderSequenceHud() {
+    if (!sequenceTracker || currentLevel === 0) return;
+
+    const rounds = getActiveSequenceRounds();
+    const phrase = getActivePhrase();
+    const totalNotes = phrase.notes.length;
+
+    if (sequencePhraseTitle) sequencePhraseTitle.textContent = phrase.title;
+    if (sequenceProgressCount) {
+      sequenceProgressCount.textContent = `${sequenceStepIndex} / ${totalNotes}`;
+    }
+    if (sequenceRoundLabel) {
+      sequenceRoundLabel.textContent = `CHALLENGE ${sequenceRoundIndex + 1} OF ${rounds.length}`;
+    }
+    if (sequenceProgressFill) {
+      const pct = totalNotes > 0 ? (sequenceStepIndex / totalNotes) * 100 : 0;
+      sequenceProgressFill.style.width = `${pct}%`;
+    }
+
+    sequenceTracker.classList.toggle("has-error", sequenceErrorIndex !== -1);
+    sequenceTracker.classList.toggle("is-success", sequenceMode === "phrase_complete");
+
+    if (replaySequenceButton) {
+      replaySequenceButton.disabled =
+        sequenceMode === "playing_prompt" || sequenceMode === "phrase_complete";
+    }
+    if (hintSequenceButton) {
+      hintSequenceButton.disabled =
+        sequenceMode !== "awaiting_input" || sequenceHintRevealed;
+    }
+
+    if (sequenceNotesContainer) {
+      sequenceNotesContainer.innerHTML = "";
+      phrase.notes.forEach((note, index) => {
+        const disc = planisphereDiscs[note.disc];
+        const node = document.createElement("div");
+        node.className = "sequence-note-node";
+        node.dataset.seqStep = String(index);
+        node.style.setProperty("--node-accent", disc.bright);
+        node.style.setProperty("--node-glow", disc.pitchColor);
+
+        const matched = index < sequenceStepIndex;
+        const playing = sequenceMode === "playing_prompt" && index === sequencePlaybackIndex;
+        const current = sequenceMode === "awaiting_input" && index === sequenceStepIndex;
+        const errored = index === sequenceErrorIndex;
+        const hinted = sequenceHintRevealed && current;
+
+        if (matched) node.classList.add("is-matched");
+        if (playing) node.classList.add("is-playing");
+        if (current) node.classList.add("is-current");
+        if (errored) node.classList.add("is-error");
+        if (hinted) node.classList.add("is-hinted");
+
+        const discLabel = document.createElement("small");
+        discLabel.textContent = disc.roman;
+
+        const pitchLabel = document.createElement("strong");
+        pitchLabel.textContent = matched || hinted ? note.pitch : playing ? "♪" : "?";
+
+        node.appendChild(discLabel);
+        node.appendChild(pitchLabel);
+        sequenceNotesContainer.appendChild(node);
+      });
+    }
+  }
+
+  function playSequencePrompt() {
+    if (currentLevel === 0 || sequenceMode === "free_play") return;
+    clearSequenceTimers();
+    const phrase = getActivePhrase();
+    sequenceMode = "playing_prompt";
+    sequencePlaybackIndex = -1;
+    sequenceErrorIndex = -1;
+    if (sequenceMessage) {
+      sequenceMessage.textContent = "Listen closely and watch the harmonic rings...";
+    }
+    renderSequenceHud();
+
+    phrase.notes.forEach((note, index) => {
+      const playId = window.setTimeout(() => {
+        if (gameMode !== "playing" || sequenceMode !== "playing_prompt") return;
+        sequencePlaybackIndex = index;
+        renderSequenceHud();
+        triggerMalletStrike(note.disc, note.pitch, {
+          velocity: 0.85,
+          centsOffset: 0,
+          withMalletClick: true,
+        });
+        emitFloatingNote(note.disc, note.pitch, "prompt");
+        emitPitchSlotBeacon(note.disc, note.pitch);
+        pulseDiscCard(note.disc);
+      }, 280 + index * 580);
+      sequenceTimers.push(playId);
+    });
+
+    const endId = window.setTimeout(() => {
+      if (gameMode !== "playing" || sequenceMode !== "playing_prompt") return;
+      sequencePlaybackIndex = -1;
+      sequenceMode = "awaiting_input";
+      if (sequenceMessage) {
+        sequenceMessage.textContent = `Your turn: reproduce note ${sequenceStepIndex + 1} of ${phrase.notes.length}.`;
+      }
+      renderSequenceHud();
+      updateDiscHud();
+    }, 320 + phrase.notes.length * 580 + 260);
+    sequenceTimers.push(endId);
+  }
+
+  function startSequenceChallenge(levelIndex) {
+    clearSequenceTimers();
+    sequenceRoundIndex = 0;
+    sequenceStepIndex = 0;
+    sequencePlaybackIndex = -1;
+    sequenceErrorIndex = -1;
+    sequenceHintRevealed = false;
+    sequenceMode = "playing_prompt";
+    if (sequenceTracker) sequenceTracker.hidden = false;
+    if (chamberObjective) chamberObjective.hidden = true;
+    if (puzzleTracker) puzzleTracker.hidden = true;
+    setCrystalStability(100);
+    renderSequenceHud();
+    if (gameMode === "playing") {
+      playSequencePrompt();
+    }
+  }
+
+  function enterFreeResonance() {
+    clearSequenceTimers();
+    sequenceMode = "free_play";
+    sequencePlaybackIndex = -1;
+    sequenceErrorIndex = -1;
+    sequenceHintRevealed = false;
+    if (sequenceTracker) sequenceTracker.hidden = true;
+    if (chamberObjective) chamberObjective.hidden = false;
+    setCrystalStability(100);
+    hideOverlays();
+    gameMode = "playing";
+    updateDiscHud();
+    pauseButton.focus({ preventScroll: true });
+  }
+
+  function revealSequenceHint() {
+    if (currentLevel === 0 || sequenceMode !== "awaiting_input") return;
+    const phrase = getActivePhrase();
+    const expected = phrase.notes[sequenceStepIndex];
+    if (!expected) return;
+
+    sequenceHintRevealed = true;
+    selectDisc(expected.disc, { silent: true });
+    emitPitchSlotBeacon(expected.disc, expected.pitch);
+    if (sequenceMessage) {
+      const disc = planisphereDiscs[expected.disc];
+      sequenceMessage.textContent = `Hint: select Disc ${disc.roman} (${disc.name}) and play ${expected.pitch}.`;
+    }
+    renderSequenceHud();
+    updateDiscHud();
+  }
+
+  function configureCompletionScreen(mode) {
+    if (mode === "constellation") {
+      if (completionEyebrow) completionEyebrow.textContent = "CONSTELLATION ALIGNED";
+      if (completionTitle) completionTitle.textContent = "The portal awakens";
+      if (completionCopy) {
+        completionCopy.textContent =
+          "The first celestial passage opens. The amphitheater remembers its song.";
+      }
+      if (enterChamberLabel) enterChamberLabel.textContent = "ENTER RESONANCE CHAMBER";
+      if (enterChamberButton) enterChamberButton.hidden = false;
+      if (freeResonanceButton) freeResonanceButton.hidden = true;
+    } else if (currentLevel === 1) {
+      if (completionEyebrow) completionEyebrow.textContent = "LUNAR HARMONICS RESTORED";
+      if (completionTitle) completionTitle.textContent = "The Silver Orbit resonates";
+      if (completionCopy) {
+        completionCopy.textContent =
+          "Every lunar phrase answered in tune. The deeper chamber awaits.";
+      }
+      if (enterChamberLabel) enterChamberLabel.textContent = "DESCEND TO SUNKEN SCALE";
+      if (enterChamberButton) enterChamberButton.hidden = false;
+      if (freeResonanceButton) freeResonanceButton.hidden = false;
+    } else {
+      if (completionEyebrow) completionEyebrow.textContent = "ANCIENT SONG MASTERED";
+      if (completionTitle) completionTitle.textContent = "The Sunken Scale awakens";
+      if (completionCopy) {
+        completionCopy.textContent =
+          "All four marimba rings sing as one across the crystalline vault.";
+      }
+      if (enterChamberButton) enterChamberButton.hidden = true;
+      if (freeResonanceButton) freeResonanceButton.hidden = false;
+    }
+  }
+
+  function submitSequenceNote(discIndex, pitch) {
+    if (currentLevel === 0 || sequenceMode !== "awaiting_input") return;
+
+    const rounds = getActiveSequenceRounds();
+    const phrase = getActivePhrase();
+    const expected = phrase.notes[sequenceStepIndex];
+    if (!expected) return;
+
+    if (expected.disc === discIndex && expected.pitch === pitch) {
+      sequenceStepIndex += 1;
+      sequenceErrorIndex = -1;
+      sequenceHintRevealed = false;
+      setCrystalStability(crystalStability + 10);
+      emitFloatingNote(discIndex, pitch, "match");
+      emitDiscRipple(discIndex, 1.1, "#baffec");
+
+      if (sequenceStepIndex >= phrase.notes.length) {
+        sequenceMode = "phrase_complete";
+        emitPhraseSuccessBurst();
+        soundEngine.playSequenceSuccess(phrase.notes);
+
+        if (sequenceRoundIndex + 1 < rounds.length) {
+          if (sequenceMessage) {
+            sequenceMessage.textContent = "Phrase mastered! Preparing next harmonic sequence...";
+          }
+          renderSequenceHud();
+          const nextId = window.setTimeout(() => {
+            if (gameMode !== "playing") return;
+            sequenceRoundIndex += 1;
+            sequenceStepIndex = 0;
+            sequenceHintRevealed = false;
+            playSequencePrompt();
+          }, 1350);
+          sequenceTimers.push(nextId);
+        } else {
+          if (sequenceMessage) {
+            sequenceMessage.textContent = "All lunar phrases resonated in harmony!";
+          }
+          renderSequenceHud();
+          playPortalAwakeningChord();
+          const winId = window.setTimeout(() => {
+            if (gameMode !== "playing") return;
+            gameMode = "complete";
+            configureCompletionScreen("sequence");
+            showOverlay("completion-screen");
+          }, 1450);
+          sequenceTimers.push(winId);
+        }
+      } else {
+        if (sequenceMessage) {
+          sequenceMessage.textContent = `Matched! Play note ${sequenceStepIndex + 1} of ${phrase.notes.length}.`;
+        }
+        renderSequenceHud();
+      }
+    } else {
+      sequenceErrorIndex = sequenceStepIndex;
+      setCrystalStability(Math.max(15, crystalStability - 12));
+      soundEngine.playSequenceError(discIndex);
+      emitErrorRipple(discIndex);
+      const playedDisc = planisphereDiscs[discIndex];
+      const expectedDisc = planisphereDiscs[expected.disc];
+      if (sequenceMessage) {
+        sequenceMessage.textContent = `Played ${playedDisc.roman} · ${pitch}. Listen again or try Disc ${expectedDisc.roman}.`;
+      }
+      renderSequenceHud();
+      const clearErrId = window.setTimeout(() => {
+        sequenceErrorIndex = -1;
+        renderSequenceHud();
+      }, 700);
+      sequenceTimers.push(clearErrId);
+    }
+  }
+
   function showMainMenu() {
+    clearSequenceTimers();
+    sequenceMode = "idle";
     gameMode = "menu";
     gameHud.hidden = true;
     puzzleTracker.hidden = true;
+    if (sequenceTracker) sequenceTracker.hidden = true;
     chamberObjective.hidden = true;
     portalActivationStarted = false;
     portalActivationTimer = 0;
@@ -2311,6 +2806,8 @@
       return;
     }
 
+    clearSequenceTimers();
+    sequenceMode = "idle";
     soundEngine.unlock();
     currentLevel = levelIndex;
     if (currentScene !== "amphitheater") {
@@ -2319,6 +2816,7 @@
     }
     soundEngine.setScene("amphitheater");
     puzzleTracker.hidden = false;
+    if (sequenceTracker) sequenceTracker.hidden = true;
     chamberObjective.hidden = true;
     resetDiscStates();
     hoveredDiscIndex = -1;
@@ -2347,7 +2845,8 @@
     gameMode = "transition";
     gameHud.hidden = false;
     puzzleTracker.hidden = true;
-    chamberObjective.hidden = false;
+    chamberObjective.hidden = true;
+    if (sequenceTracker) sequenceTracker.hidden = false;
     setCrystalStability(100);
     updateLevelHud();
     selectDisc(0, { silent: true });
@@ -2358,6 +2857,7 @@
       soundEngine.setScene("resonance");
       gameMode = "playing";
       drawBackground();
+      startSequenceChallenge(levelIndex);
       pauseButton.focus({ preventScroll: true });
       return;
     }
@@ -2370,6 +2870,7 @@
     sceneTransitionProgress = 0;
     transitionCurtain.classList.add("is-visible");
     transitionCurtain.setAttribute("aria-hidden", "false");
+    startSequenceChallenge(levelIndex);
   }
 
   function finishSceneTransition() {
@@ -2385,11 +2886,20 @@
     drawBackground();
     transitionCurtain.classList.remove("is-visible");
     transitionCurtain.setAttribute("aria-hidden", "true");
+    if (currentLevel > 0 && sequenceMode !== "free_play") {
+      playSequencePrompt();
+    }
     pauseButton.focus({ preventScroll: true });
   }
 
   function pauseGame() {
     if (gameMode !== "playing") return;
+    clearSequenceTimers();
+    if (sequenceMode === "playing_prompt") {
+      sequencePlaybackIndex = -1;
+      sequenceMode = "awaiting_input";
+      renderSequenceHud();
+    }
     planisphereDiscs.forEach((disc) => {
       disc.holdDirection = 0;
     });
@@ -2477,11 +2987,33 @@
             const delta = normalizedAngleDelta(targetRotation - disc.rotation);
             cueOut.textContent = delta >= 0 ? "↻ TURN" : "↺ TURN";
           }
+        } else if (sequenceMode === "awaiting_input" && sequenceHintRevealed) {
+          const expected = getActivePhrase().notes[sequenceStepIndex];
+          cueOut.textContent = expected && expected.disc === index ? `✦ ${expected.pitch}` : isSelected ? "STRIKE ♪" : "READY";
+        } else if (sequenceMode !== "idle" && sequenceMode !== "free_play") {
+          cueOut.textContent = isSelected ? "STRIKE ♪" : isRotating ? "RESONANT" : "READY";
         } else {
           cueOut.textContent = isRotating ? "RESONANT" : "READY";
         }
       }
     });
+  }
+
+  function strikeDiscNote(discIndex) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc || gameMode !== "playing" || portalActivationStarted) return;
+
+    selectDisc(discIndex, { silent: true });
+    triggerMalletStrike(discIndex, disc.pitch, {
+      velocity: 0.88,
+      centsOffset: 0,
+      withMalletClick: true,
+    });
+    pulseDiscCard(discIndex);
+    if (currentLevel > 0) {
+      submitSequenceNote(discIndex, disc.pitch);
+    }
+    updateDiscHud();
   }
 
   function setActivePitch(pitch) {
@@ -2503,7 +3035,11 @@
     });
     pulseDiscCard(selectedDiscIndex);
     if (gameMode === "playing") {
-      if (currentLevel === 0) updatePuzzleState(0);
+      if (currentLevel === 0) {
+        updatePuzzleState(0);
+      } else {
+        submitSequenceNote(selectedDiscIndex, pitch);
+      }
       updateDiscHud();
     }
   }
@@ -2611,6 +3147,7 @@
         portalActivated = true;
         gameMode = "complete";
         puzzleMessage.textContent = "The constellation is aligned. The portal is open.";
+        configureCompletionScreen("constellation");
         showOverlay("completion-screen");
       }
       return;
@@ -2697,6 +3234,34 @@
       });
     });
 
+    discStrikeButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        if (gameMode !== "playing" || portalActivationStarted) return;
+        strikeDiscNote(Number(button.dataset.strikeDisc));
+      });
+    });
+
+    if (replaySequenceButton) {
+      replaySequenceButton.addEventListener("click", () => {
+        if (gameMode !== "playing" || currentLevel === 0) return;
+        soundEngine.unlock();
+        playSequencePrompt();
+      });
+    }
+    if (hintSequenceButton) {
+      hintSequenceButton.addEventListener("click", () => {
+        if (gameMode !== "playing" || currentLevel === 0) return;
+        revealSequenceHint();
+      });
+    }
+    if (startSequenceButton) {
+      startSequenceButton.addEventListener("click", () => {
+        if (gameMode !== "playing" || currentLevel === 0) return;
+        soundEngine.unlock();
+        startSequenceChallenge(currentLevel);
+      });
+    }
+
     discRotateButtons.forEach((button) => {
       const discIndex = Number(button.dataset.rotateDisc);
       const direction = Number(button.dataset.dir);
@@ -2774,8 +3339,12 @@
       startGame(currentLevel);
     });
     document.getElementById("enter-chamber-button").addEventListener("click", () => {
-      startResonanceLevel(1);
+      const nextLevel = currentLevel === 0 ? 1 : 2;
+      startResonanceLevel(nextLevel);
     });
+    if (freeResonanceButton) {
+      freeResonanceButton.addEventListener("click", enterFreeResonance);
+    }
     document.getElementById("complete-menu-button").addEventListener("click", showMainMenu);
     motionToggle.addEventListener("change", () => {
       motionEnabled = motionToggle.checked;
@@ -2816,7 +3385,11 @@
 
       const key = event.key.toLowerCase();
       const selectedDisc = planisphereDiscs[selectedDiscIndex];
-      if (event.key === "ArrowLeft" || key === "a") {
+      if (event.key === " ") {
+        strikeDiscNote(selectedDiscIndex);
+        event.preventDefault();
+        return;
+      } else if (event.key === "ArrowLeft" || key === "a") {
         stepDiscRotation(selectedDiscIndex, -1, Math.PI / 24);
         event.preventDefault();
         return;
@@ -2849,6 +3422,8 @@
         effect.y += effect.vy * deltaTime;
         effect.vx *= Math.exp(-2.6 * deltaTime);
         effect.vy *= Math.exp(-2.6 * deltaTime);
+      } else if (effect.type === "note") {
+        effect.y += effect.vy * deltaTime;
       }
       if (effect.age >= effect.duration) {
         feedbackEffects.splice(i, 1);

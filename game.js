@@ -292,6 +292,7 @@
     interactTimer: 0,
     blinkTimer: 2.5,
     invulnTimer: 0,
+    hp: 3,
   };
 
   const crystalBeam = {
@@ -329,6 +330,18 @@
   };
   let gravityMode = "NORMAL"; // NORMAL | LOW | REVERSE
   let gravityCrystals = [];
+  const astraeusBoss = {
+    active: false,
+    x: 0.50,
+    y: 0.24,
+    health: 100,
+    defeated: false,
+    coreExposed: false,
+    counterSeq: ["D", "F", "A"],
+    counterStep: 0,
+    attackTimer: 2.4,
+    projectiles: [],
+  };
   const celestialCore = {
     active: false,
     x: 0.50,
@@ -402,6 +415,7 @@
     player.vx = 0;
     player.vy = 0;
     player.onGround = false;
+    player.hp = 3;
 
     crystalBeam.angle = 0.05;
     crystalBeam.angVel = 0;
@@ -509,6 +523,13 @@
     celestialCore.active = currentLevelIdx === 2;
     celestialCore.stability = 0;
     celestialCore.restored = false;
+    astraeusBoss.active = currentLevelIdx === 2;
+    astraeusBoss.health = 100;
+    astraeusBoss.defeated = false;
+    astraeusBoss.coreExposed = false;
+    astraeusBoss.counterStep = 0;
+    astraeusBoss.attackTimer = 2.4;
+    astraeusBoss.projectiles = [];
     celestialCore.stations = currentLevelIdx === 2
       ? [
           { id: "solar", name: "Solar Station", x: 0.22, y: 0.72, color: "#f5cf73", progress: 0, restored: false },
@@ -655,6 +676,34 @@
         }
       }
     }
+
+    // Astraeus Musical Counterattack (Level 3: D -> F -> A)
+    if (astraeusBoss.active && !astraeusBoss.defeated) {
+      if (pitch === astraeusBoss.counterSeq[astraeusBoss.counterStep]) {
+        astraeusBoss.counterStep += 1;
+        soundEngine.playMarimba(pitch, 5, 0.28);
+        if (astraeusBoss.counterStep >= astraeusBoss.counterSeq.length) {
+          astraeusBoss.coreExposed = true;
+          astraeusBoss.counterStep = 0;
+          astraeusBoss.health = Math.max(0, astraeusBoss.health - 34);
+          score += 200;
+          emitBurst(astraeusBoss.x, astraeusBoss.y, "#f5cf73");
+          showToast(
+            astraeusBoss.health <= 0
+              ? "✦ THE CELESTIAL GUARDIAN HAS FALLEN (+600)!"
+              : "✦ THE GUARDIAN CORE IS EXPOSED! (-34% HP)",
+          );
+          if (astraeusBoss.health <= 0) {
+            astraeusBoss.defeated = true;
+            astraeusBoss.projectiles = [];
+            score += 400;
+            soundEngine.playPortalChime();
+          }
+        }
+      } else {
+        astraeusBoss.counterStep = 0;
+      }
+    }
   }
 
   function updateHud() {
@@ -739,6 +788,7 @@
     if (keys.jump && player.onGround && interactingMechIdx < 0 && !ancientTelescope.interacting) {
       player.vy = gravityMode === "REVERSE" ? 0.50 : gravityMode === "LOW" ? -0.52 : -0.58;
       player.onGround = false;
+    player.hp = 3;
       emitBurst(player.x, player.y + 0.02, "#f5cf73");
     }
 
@@ -749,6 +799,7 @@
     player.x = Math.max(0.03, Math.min(0.97, player.x + player.vx * dt));
     player.y += player.vy * dt;
     player.onGround = false;
+    player.hp = 3;
 
     const footOffset = (player.h * 0.5) / viewH;
     lvl.platforms.forEach((plat, pIdx) => {
@@ -973,6 +1024,47 @@
           showToast("⚠ Sonic Pulse Hit!");
         }
         if (w.r >= w.maxR) silentConductor.waves.splice(i, 1);
+      }
+    }
+
+    // Astraeus Boss AI & Projectiles (Level 3)
+    if (astraeusBoss.active && !astraeusBoss.defeated) {
+      astraeusBoss.attackTimer -= dt;
+      if (astraeusBoss.attackTimer <= 0) {
+        astraeusBoss.attackTimer = astraeusBoss.health > 50 ? 2.6 : 1.9;
+        const dx = player.x - astraeusBoss.x;
+        const dy = player.y - astraeusBoss.y;
+        const len = Math.max(0.01, Math.hypot(dx, dy));
+        astraeusBoss.projectiles.push({
+          x: astraeusBoss.x,
+          y: astraeusBoss.y,
+          vx: (dx / len) * 0.28,
+          vy: (dy / len) * 0.28,
+        });
+      }
+      for (let i = astraeusBoss.projectiles.length - 1; i >= 0; i -= 1) {
+        const pr = astraeusBoss.projectiles[i];
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        if (Math.hypot(player.x - pr.x, player.y - pr.y) < 0.04 && player.invulnTimer <= 0) {
+          player.invulnTimer = 1.0;
+          player.hp = Math.max(0, player.hp - 1);
+          soundEngine.playDampenBuzz();
+          showToast(`⚠ Astraeus Hit! HP: ${player.hp}/3`);
+          astraeusBoss.projectiles.splice(i, 1);
+          if (player.hp <= 0) {
+            player.hp = 3;
+            player.x = activeCheckpoint.x;
+            player.y = activeCheckpoint.y;
+            astraeusBoss.health = 100;
+            astraeusBoss.projectiles = [];
+            showToast("↺ Guardian Sanctuary Reset — Try Again!");
+          }
+          continue;
+        }
+        if (pr.x < 0 || pr.x > 1 || pr.y < 0 || pr.y > 1) {
+          astraeusBoss.projectiles.splice(i, 1);
+        }
       }
     }
 
@@ -1344,6 +1436,49 @@
         ctx.font = "bold 10px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(`THE SILENT CONDUCTOR · ${silentConductor.phase}`, viewW * 0.5, barY + 22);
+      }
+    }
+
+    // Astraeus – The Celestial Guardian (Level 3)
+    if (astraeusBoss.active) {
+      const ax = astraeusBoss.x * viewW;
+      const ay = astraeusBoss.y * viewH;
+      ctx.save();
+      ctx.strokeStyle = astraeusBoss.defeated ? "#9effd8" : "#c8b4ff";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(ax - 38, ay - 10);
+      ctx.lineTo(ax - 14, ay + 6);
+      ctx.lineTo(ax + 14, ay + 6);
+      ctx.lineTo(ax + 38, ay - 10);
+      ctx.stroke();
+
+      ctx.fillStyle = astraeusBoss.defeated ? "#9effd8" : astraeusBoss.coreExposed ? "#f5cf73" : "#ff6b81";
+      ctx.beginPath();
+      ctx.arc(ax, ay, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      astraeusBoss.projectiles.forEach((pr) => {
+        ctx.fillStyle = "#ff9aa6";
+        ctx.beginPath();
+        ctx.arc(pr.x * viewW, pr.y * viewH, 6, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (!astraeusBoss.defeated) {
+        const barW = 200;
+        const barX = viewW * 0.5 - barW * 0.5;
+        ctx.fillStyle = "rgba(10, 17, 38, 0.82)";
+        ctx.fillRect(barX, 16, barW, 10);
+        ctx.fillStyle = "#c8b4ff";
+        ctx.fillRect(barX, 16, barW * (astraeusBoss.health / 100), 10);
+        ctx.strokeStyle = "#f5cf73";
+        ctx.strokeRect(barX, 16, barW, 10);
+        ctx.fillStyle = "#edf3ff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`ASTRAEUS · HP ${astraeusBoss.health}% · PLAYER ${"♥".repeat(player.hp)}`, viewW * 0.5, 38);
       }
     }
 

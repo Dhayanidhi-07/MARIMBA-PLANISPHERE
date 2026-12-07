@@ -406,6 +406,16 @@
     validated: false,
     pulseTimer: 0,
   };
+  const ultimatePuzzleState = {
+    stages: {
+      pitchAndSequence: false,
+      sevenDiscSync: false,
+      hiddenConstellation: false,
+      crystalAndPortal: false,
+    },
+    completed: false,
+    celebrationTimer: 0,
+  };
   const fourthPortalState = {
     started: false,
     progress: 0,
@@ -2965,6 +2975,51 @@
     context.restore();
   }
 
+  function updateUltimatePuzzle(deltaTime) {
+    ultimatePuzzleState.stages.pitchAndSequence = Boolean(sequencesCompleted);
+    ultimatePuzzleState.stages.sevenDiscSync = Boolean(multiDiscSyncState.validated);
+    ultimatePuzzleState.stages.hiddenConstellation = shatteredConstellationSections.every(
+      (s) => s.revealed,
+    );
+    ultimatePuzzleState.stages.crystalAndPortal = Boolean(beamPhysics.crystalStabilized);
+
+    const allDone = Object.values(ultimatePuzzleState.stages).every(Boolean);
+    if (allDone && !ultimatePuzzleState.completed) {
+      ultimatePuzzleState.completed = true;
+      ultimatePuzzleState.celebrationTimer = 1.5;
+      soundEngine.playSequenceSuccess(4);
+    }
+    if (ultimatePuzzleState.celebrationTimer > 0) {
+      ultimatePuzzleState.celebrationTimer = Math.max(
+        0,
+        ultimatePuzzleState.celebrationTimer - deltaTime,
+      );
+    }
+  }
+
+  function drawUltimatePuzzleProgress(context, geometry) {
+    const flags = [
+      ultimatePuzzleState.stages.pitchAndSequence,
+      ultimatePuzzleState.stages.sevenDiscSync,
+      ultimatePuzzleState.stages.hiddenConstellation,
+      ultimatePuzzleState.stages.crystalAndPortal,
+    ];
+    const colors = ["#f5cf73", "#9effd8", "#a4e0ff", "#ff9ec7"];
+    const r = 27;
+
+    context.save();
+    flags.forEach((done, idx) => {
+      const startA = -Math.PI / 2 + idx * (Math.PI / 2) + 0.1;
+      const endA = startA + Math.PI / 2 - 0.2;
+      context.strokeStyle = done ? colors[idx] : "rgba(180, 198, 228, 0.16)";
+      context.lineWidth = done ? 2.6 : 1.2;
+      context.beginPath();
+      context.arc(geometry.centerX, geometry.centerY, r, startA, endA);
+      context.stroke();
+    });
+    context.restore();
+  }
+
   function updateFourthPortalActivation(deltaTime) {
     if (currentLevel < 2) return;
     const noActiveDampening = !planisphereDiscs.some((d) => d.dampenedTimer > 0.05);
@@ -3293,6 +3348,7 @@
     drawPrecisionTimingAndCountdown(context, geometry, time);
     drawIrregularMultiHazards(context, geometry, time);
     drawMultiDiscSyncIndicators(context, geometry, time);
+    drawUltimatePuzzleProgress(context, geometry);
     drawNetworkConnections(context, geometry, time);
 
     if (currentLevel === 0 && gameMode === "playing") {
@@ -5326,6 +5382,7 @@
     updateMultiDiscSyncEngine(deltaTime);
     updateThirdPortalActivation(deltaTime);
     updateFourthPortalActivation(deltaTime);
+    updateUltimatePuzzle(deltaTime);
 
     for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {
       activeNetworkLinks[i].timer -= deltaTime;

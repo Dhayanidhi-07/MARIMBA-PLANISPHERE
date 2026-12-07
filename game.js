@@ -52,6 +52,431 @@
     context.restore();
   }
 
+  function drawPillar(context, x, y, width, height) {
+    const stone = context.createLinearGradient(x, 0, x + width, 0);
+    stone.addColorStop(0, "#292838");
+    stone.addColorStop(0.35, "#76634a");
+    stone.addColorStop(0.58, "#493d37");
+    stone.addColorStop(1, "#201f30");
+    context.fillStyle = stone;
+    context.fillRect(x, y, width, height);
+
+    context.fillStyle = "rgba(220, 187, 121, 0.34)";
+    context.fillRect(x - width * 0.22, y, width * 1.44, height * 0.055);
+    context.fillRect(x - width * 0.22, y + height * 0.91, width * 1.44, height * 0.09);
+    context.strokeStyle = "rgba(231, 197, 130, 0.18)";
+    context.lineWidth = 1;
+    for (let flute = 1; flute <= 2; flute += 1) {
+      context.beginPath();
+      context.moveTo(x + (width * flute) / 3, y + height * 0.08);
+      context.lineTo(x + (width * flute) / 3, y + height * 0.89);
+      context.stroke();
+    }
+  }
+
+  function drawGear(context, x, y, radius, teeth, rotation) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(rotation);
+    context.beginPath();
+    for (let point = 0; point < teeth * 4; point += 1) {
+      const toothPhase = point % 4;
+      const pointRadius = toothPhase < 2 ? radius * 0.82 : radius;
+      const angle = (point / (teeth * 4)) * Math.PI * 2;
+      const px = Math.cos(angle) * pointRadius;
+      const py = Math.sin(angle) * pointRadius;
+      if (point === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    }
+    context.closePath();
+
+    const metal = context.createLinearGradient(-radius, -radius, radius, radius);
+    metal.addColorStop(0, "#654520");
+    metal.addColorStop(0.48, "#d4a84e");
+    metal.addColorStop(1, "#60401f");
+    context.fillStyle = metal;
+    context.fill();
+    context.strokeStyle = "rgba(255, 222, 146, 0.7)";
+    context.lineWidth = Math.max(1, radius * 0.055);
+    context.stroke();
+
+    context.strokeStyle = "rgba(244, 202, 111, 0.7)";
+    context.lineWidth = Math.max(1, radius * 0.045);
+    for (let spoke = 0; spoke < 8; spoke += 1) {
+      const angle = (spoke / 8) * Math.PI * 2;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * radius * 0.27, Math.sin(angle) * radius * 0.27);
+      context.lineTo(Math.cos(angle) * radius * 0.68, Math.sin(angle) * radius * 0.68);
+      context.stroke();
+    }
+    context.beginPath();
+    context.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+    context.fillStyle = "#b98b3e";
+    context.fill();
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, radius * 0.09, 0, Math.PI * 2);
+    context.fillStyle = "#392b25";
+    context.fill();
+    context.restore();
+  }
+
+  function drawMusicalCarving(context, x, y, scale) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    context.strokeStyle = "rgba(212, 178, 112, 0.53)";
+    context.fillStyle = "rgba(212, 178, 112, 0.66)";
+    context.lineWidth = 1.6;
+
+    context.beginPath();
+    context.moveTo(-34, 0);
+    context.bezierCurveTo(-22, -9, -12, 9, 0, 0);
+    context.bezierCurveTo(12, -9, 22, 9, 34, 0);
+    context.stroke();
+
+    [-20, 0, 20].forEach((noteX, index) => {
+      const noteY = index === 1 ? -5 : 4;
+      context.beginPath();
+      context.ellipse(noteX, noteY, 3.2, 2.2, -0.3, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.moveTo(noteX + 2.5, noteY);
+      context.lineTo(noteX + 2.5, noteY - 12);
+      context.stroke();
+    });
+
+    context.restore();
+  }
+
+  function drawAmphitheater(context) {
+    const centerX = viewWidth * 0.5;
+    const baseY = viewHeight * 0.67;
+    const outerLeft = viewWidth * 0.035;
+    const outerRight = viewWidth * 0.965;
+    const innerLeft = viewWidth * 0.145;
+    const innerRight = viewWidth * 0.855;
+    const stone = context.createLinearGradient(0, viewHeight * 0.08, 0, baseY);
+    stone.addColorStop(0, "#655642");
+    stone.addColorStop(0.42, "#393542");
+    stone.addColorStop(1, "#201f2d");
+
+    context.beginPath();
+    context.moveTo(outerLeft, baseY);
+    context.lineTo(outerLeft, viewHeight * 0.31);
+    context.quadraticCurveTo(outerLeft, viewHeight * 0.08, centerX, viewHeight * 0.075);
+    context.quadraticCurveTo(outerRight, viewHeight * 0.08, outerRight, viewHeight * 0.31);
+    context.lineTo(outerRight, baseY);
+    context.closePath();
+    context.fillStyle = stone;
+    context.fill();
+
+    context.beginPath();
+    context.moveTo(innerLeft, baseY);
+    context.lineTo(innerLeft, viewHeight * 0.36);
+    context.quadraticCurveTo(innerLeft, viewHeight * 0.19, centerX, viewHeight * 0.18);
+    context.quadraticCurveTo(innerRight, viewHeight * 0.19, innerRight, viewHeight * 0.36);
+    context.lineTo(innerRight, baseY);
+    context.closePath();
+    const archway = context.createLinearGradient(0, viewHeight * 0.18, 0, baseY);
+    archway.addColorStop(0, "rgba(12, 19, 41, 0.74)");
+    archway.addColorStop(1, "rgba(11, 16, 29, 0.96)");
+    context.fillStyle = archway;
+    context.fill();
+    context.strokeStyle = "rgba(211, 176, 108, 0.58)";
+    context.lineWidth = Math.max(1.5, Math.min(viewWidth, viewHeight) * 0.008);
+    context.stroke();
+
+    context.save();
+    context.beginPath();
+    context.moveTo(innerLeft, baseY);
+    context.lineTo(innerLeft, viewHeight * 0.36);
+    context.quadraticCurveTo(innerLeft, viewHeight * 0.19, centerX, viewHeight * 0.18);
+    context.quadraticCurveTo(innerRight, viewHeight * 0.19, innerRight, viewHeight * 0.36);
+    context.lineTo(innerRight, baseY);
+    context.closePath();
+    context.clip();
+
+    for (let tier = 0; tier < 5; tier += 1) {
+      context.beginPath();
+      context.ellipse(
+        centerX,
+        baseY + viewHeight * 0.015,
+        viewWidth * (0.18 + tier * 0.073),
+        viewHeight * (0.12 + tier * 0.085),
+        0,
+        0,
+        Math.PI,
+        true,
+      );
+      context.strokeStyle = tier % 2 === 0
+        ? "rgba(190, 160, 111, 0.32)"
+        : "rgba(67, 74, 104, 0.64)";
+      context.lineWidth = Math.max(1, viewHeight * 0.009);
+      context.stroke();
+    }
+
+    context.restore();
+
+    [0.085, 0.16, 0.84, 0.915].forEach((position) => {
+      drawPillar(
+        context,
+        viewWidth * position,
+        viewHeight * 0.29,
+        Math.max(7, Math.min(viewWidth, viewHeight) * 0.035),
+        viewHeight * 0.38,
+      );
+    });
+
+    context.strokeStyle = "rgba(224, 193, 139, 0.28)";
+    context.lineWidth = 1;
+    for (let seam = 0; seam < 7; seam += 1) {
+      const x = viewWidth * (0.055 + seam * 0.023);
+      const y = viewHeight * (0.2 + (seam % 3) * 0.055);
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x + viewWidth * 0.018, y);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(viewWidth - x, y + viewHeight * 0.06);
+      context.lineTo(viewWidth - x - viewWidth * 0.018, y + viewHeight * 0.06);
+      context.stroke();
+    }
+
+    const carvingScale = Math.min(viewWidth, viewHeight) * 0.001;
+    drawMusicalCarving(context, viewWidth * 0.27, viewHeight * 0.43, carvingScale);
+    drawMusicalCarving(context, viewWidth * 0.73, viewHeight * 0.43, carvingScale);
+
+    const friezeY = viewHeight * 0.255;
+    context.strokeStyle = "rgba(225, 188, 118, 0.52)";
+    context.lineWidth = Math.max(1, viewHeight * 0.004);
+    context.beginPath();
+    context.moveTo(viewWidth * 0.24, friezeY);
+    context.quadraticCurveTo(centerX, friezeY + viewHeight * 0.035, viewWidth * 0.76, friezeY);
+    context.stroke();
+    for (let mark = 0; mark < 9; mark += 1) {
+      const x = viewWidth * (0.29 + mark * 0.0525);
+      context.beginPath();
+      context.arc(x, friezeY + viewHeight * 0.015, Math.max(1, viewHeight * 0.005), 0, Math.PI * 2);
+      context.fillStyle = "rgba(240, 205, 132, 0.62)";
+      context.fill();
+    }
+  }
+
+  function drawFloor(context) {
+    const horizon = viewHeight * 0.61;
+    const floor = context.createLinearGradient(0, horizon, 0, viewHeight);
+    floor.addColorStop(0, "#242332");
+    floor.addColorStop(0.34, "#1a1b29");
+    floor.addColorStop(1, "#090d19");
+    context.beginPath();
+    context.moveTo(0, horizon);
+    context.lineTo(viewWidth, horizon);
+    context.lineTo(viewWidth, viewHeight);
+    context.lineTo(0, viewHeight);
+    context.closePath();
+    context.fillStyle = floor;
+    context.fill();
+
+    const floorLight = context.createRadialGradient(
+      viewWidth * 0.5,
+      horizon + viewHeight * 0.16,
+      0,
+      viewWidth * 0.5,
+      horizon + viewHeight * 0.16,
+      viewWidth * 0.68,
+    );
+    floorLight.addColorStop(0, "rgba(208, 155, 74, 0.2)");
+    floorLight.addColorStop(0.42, "rgba(61, 127, 170, 0.12)");
+    floorLight.addColorStop(1, "rgba(8, 12, 24, 0)");
+    context.fillStyle = floorLight;
+    context.fillRect(0, horizon, viewWidth, viewHeight - horizon);
+
+    context.strokeStyle = "rgba(171, 148, 105, 0.17)";
+    context.lineWidth = 1;
+    const centerX = viewWidth * 0.5;
+    for (let ray = 0; ray <= 16; ray += 1) {
+      const x = (ray / 16) * viewWidth;
+      context.beginPath();
+      context.moveTo(centerX + (x - centerX) * 0.12, horizon);
+      context.lineTo(x, viewHeight);
+      context.stroke();
+    }
+
+    for (let row = 1; row <= 5; row += 1) {
+      const progress = row / 6;
+      const y = horizon + Math.pow(progress, 1.7) * (viewHeight - horizon);
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(viewWidth, y);
+      context.stroke();
+    }
+
+    const patternCenterY = viewHeight * 0.77;
+    for (let ring = 1; ring <= 5; ring += 1) {
+      context.beginPath();
+      context.ellipse(
+        centerX,
+        patternCenterY,
+        viewWidth * (0.095 + ring * 0.105),
+        viewHeight * (0.018 + ring * 0.015),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      context.strokeStyle = ring === 2
+        ? "rgba(92, 207, 220, 0.42)"
+        : `rgba(226, 182, 91, ${0.08 + (6 - ring) * 0.025})`;
+      context.lineWidth = ring === 2 ? 2 : 1;
+      context.stroke();
+    }
+  }
+
+  function drawCelestialStage(context) {
+    const centerX = viewWidth * 0.5;
+    const stageY = viewHeight * 0.625;
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const radiusX = Math.min(viewWidth * 0.32, viewHeight * 0.44);
+    const radiusY = Math.min(viewHeight * 0.065, viewWidth * 0.085);
+
+    context.save();
+    context.shadowColor = "rgba(90, 197, 235, 0.58)";
+    context.shadowBlur = shortSide * 0.11;
+    context.beginPath();
+    context.ellipse(centerX, stageY + radiusY * 0.35, radiusX * 0.86, radiusY * 0.72, 0, 0, Math.PI * 2);
+    context.fillStyle = "rgba(51, 142, 175, 0.24)";
+    context.fill();
+    context.restore();
+
+    const stone = context.createLinearGradient(0, stageY - radiusY, 0, stageY + radiusY * 1.5);
+    stone.addColorStop(0, "#90764c");
+    stone.addColorStop(0.3, "#50443a");
+    stone.addColorStop(1, "#211f2a");
+
+    context.beginPath();
+    context.ellipse(centerX, stageY + radiusY * 0.62, radiusX, radiusY * 0.82, 0, 0, Math.PI * 2);
+    context.fillStyle = "#171b29";
+    context.fill();
+    context.strokeStyle = "#bd9147";
+    context.lineWidth = Math.max(2, shortSide * 0.012);
+    context.stroke();
+
+    context.beginPath();
+    context.ellipse(centerX, stageY + radiusY * 0.27, radiusX * 0.94, radiusY * 0.77, 0, 0, Math.PI * 2);
+    context.fillStyle = stone;
+    context.fill();
+    context.strokeStyle = "rgba(255, 215, 132, 0.8)";
+    context.lineWidth = Math.max(1.5, shortSide * 0.006);
+    context.stroke();
+
+    context.beginPath();
+    context.ellipse(centerX, stageY, radiusX * 0.82, radiusY * 0.57, 0, 0, Math.PI * 2);
+    const top = context.createLinearGradient(0, stageY - radiusY, 0, stageY + radiusY);
+    top.addColorStop(0, "#343d4d");
+    top.addColorStop(1, "#111b2c");
+    context.fillStyle = top;
+    context.fill();
+    context.strokeStyle = "rgba(92, 205, 220, 0.78)";
+    context.lineWidth = Math.max(1, shortSide * 0.004);
+    context.stroke();
+
+    const portalRadius = shortSide * 0.105;
+    const portalGlow = context.createRadialGradient(
+      centerX,
+      stageY - radiusY * 0.08,
+      0,
+      centerX,
+      stageY - radiusY * 0.08,
+      portalRadius * 1.65,
+    );
+    portalGlow.addColorStop(0, "rgba(165, 235, 255, 0.72)");
+    portalGlow.addColorStop(0.28, "rgba(62, 177, 219, 0.32)");
+    portalGlow.addColorStop(1, "rgba(62, 177, 219, 0)");
+    context.fillStyle = portalGlow;
+    context.fillRect(centerX - portalRadius * 1.7, stageY - portalRadius * 1.7, portalRadius * 3.4, portalRadius * 3.4);
+
+    context.beginPath();
+    context.ellipse(centerX, stageY - radiusY * 0.05, portalRadius, portalRadius * 0.56, 0, 0, Math.PI * 2);
+    context.fillStyle = "rgba(15, 54, 80, 0.9)";
+    context.fill();
+    context.strokeStyle = "#e7c56e";
+    context.lineWidth = Math.max(1.5, shortSide * 0.006);
+    context.stroke();
+
+    context.beginPath();
+    context.ellipse(centerX, stageY - radiusY * 0.05, portalRadius * 0.72, portalRadius * 0.38, 0, 0, Math.PI * 2);
+    const portal = context.createRadialGradient(
+      centerX - portalRadius * 0.22,
+      stageY - radiusY * 0.22,
+      0,
+      centerX,
+      stageY - radiusY * 0.05,
+      portalRadius,
+    );
+    portal.addColorStop(0, "#d6f5f2");
+    portal.addColorStop(0.35, "#52bad0");
+    portal.addColorStop(1, "#172f59");
+    context.fillStyle = portal;
+    context.fill();
+
+    context.save();
+    context.translate(centerX, stageY - radiusY * 0.05);
+    context.rotate(-0.15);
+    context.strokeStyle = "rgba(255, 239, 177, 0.9)";
+    context.lineWidth = Math.max(1, shortSide * 0.003);
+    context.beginPath();
+    context.ellipse(0, 0, portalRadius * 1.28, portalRadius * 0.72, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = "#fff1bd";
+    context.beginPath();
+    context.arc(portalRadius * 0.72, -portalRadius * 0.3, Math.max(2, shortSide * 0.009), 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function drawClockwork(context) {
+    const centerX = viewWidth * 0.5;
+    const centerY = viewHeight * 0.405;
+    const radius = Math.min(viewWidth * 0.12, viewHeight * 0.2);
+
+    context.save();
+    context.translate(centerX, centerY);
+    context.strokeStyle = "rgba(219, 177, 94, 0.52)";
+    context.lineWidth = Math.max(1, Math.min(viewWidth, viewHeight) * 0.003);
+    context.beginPath();
+    context.ellipse(0, 0, radius * 1.55, radius * 0.5, -0.28, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.ellipse(0, 0, radius * 1.35, radius * 0.44, 0.28, 0, Math.PI * 2);
+    context.stroke();
+
+    context.beginPath();
+    context.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+    const sun = context.createRadialGradient(-radius * 0.08, -radius * 0.08, 0, 0, 0, radius * 0.28);
+    sun.addColorStop(0, "#fff0bc");
+    sun.addColorStop(0.45, "#d7a94e");
+    sun.addColorStop(1, "#694923");
+    context.fillStyle = sun;
+    context.fill();
+    context.strokeStyle = "rgba(255, 224, 154, 0.9)";
+    context.stroke();
+
+    for (let ray = 0; ray < 8; ray += 1) {
+      const angle = (ray / 8) * Math.PI * 2;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * radius * 0.34, Math.sin(angle) * radius * 0.34);
+      context.lineTo(Math.cos(angle) * radius * 0.51, Math.sin(angle) * radius * 0.51);
+      context.stroke();
+    }
+    context.restore();
+
+    const gearRadius = Math.max(14, Math.min(viewWidth, viewHeight) * 0.075);
+    drawGear(context, viewWidth * 0.085, viewHeight * 0.49, gearRadius, 12, -0.08);
+    drawGear(context, viewWidth * 0.915, viewHeight * 0.49, gearRadius, 12, 0.08);
+    drawGear(context, viewWidth * 0.17, viewHeight * 0.61, gearRadius * 0.47, 10, 0.18);
+    drawGear(context, viewWidth * 0.83, viewHeight * 0.61, gearRadius * 0.47, 10, -0.18);
+  }
+
   function drawBackground() {
     backgroundLayer.width = canvas.width;
     backgroundLayer.height = canvas.height;
@@ -71,32 +496,23 @@
     backgroundContext.fillStyle = sky;
     backgroundContext.fillRect(0, 0, viewWidth, viewHeight);
 
-    const horizonLight = backgroundContext.createRadialGradient(
-      viewWidth * 0.5,
-      viewHeight * 0.5,
-      0,
-      viewWidth * 0.5,
-      viewHeight * 0.5,
-      Math.max(viewWidth, viewHeight) * 0.78,
-    );
-    horizonLight.addColorStop(0, "rgba(45, 70, 131, 0.18)");
-    horizonLight.addColorStop(1, "rgba(5, 8, 23, 0)");
-    backgroundContext.fillStyle = horizonLight;
-    backgroundContext.fillRect(0, 0, viewWidth, viewHeight);
-
     nebulaClouds.forEach((cloud) => drawNebula(backgroundContext, cloud));
+    drawAmphitheater(backgroundContext);
+    drawFloor(backgroundContext);
+    drawClockwork(backgroundContext);
+    drawCelestialStage(backgroundContext);
 
-    const atmosphericGlow = backgroundContext.createRadialGradient(
+    const vignette = backgroundContext.createRadialGradient(
       viewWidth * 0.5,
-      viewHeight * 0.92,
-      0,
+      viewHeight * 0.48,
+      Math.min(viewWidth, viewHeight) * 0.16,
       viewWidth * 0.5,
-      viewHeight * 0.92,
-      viewHeight * 0.72,
+      viewHeight * 0.48,
+      Math.max(viewWidth, viewHeight) * 0.72,
     );
-    atmosphericGlow.addColorStop(0, "rgba(47, 105, 179, 0.12)");
-    atmosphericGlow.addColorStop(1, "rgba(47, 105, 179, 0)");
-    backgroundContext.fillStyle = atmosphericGlow;
+    vignette.addColorStop(0, "rgba(4, 8, 19, 0)");
+    vignette.addColorStop(1, "rgba(3, 6, 16, 0.55)");
+    backgroundContext.fillStyle = vignette;
     backgroundContext.fillRect(0, 0, viewWidth, viewHeight);
   }
 

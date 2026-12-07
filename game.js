@@ -406,6 +406,10 @@
     validated: false,
     pulseTimer: 0,
   };
+  const grandSkyPortalState = {
+    active: false,
+    progress: 0,
+  };
   const ultimatePuzzleState = {
     stages: {
       pitchAndSequence: false,
@@ -2989,6 +2993,54 @@
     context.restore();
   }
 
+  function updateGrandSkyPortal(deltaTime) {
+    if (currentLevel < 2) return;
+    if (
+      !grandSkyPortalState.active &&
+      ultimatePuzzleState.completed &&
+      beamPhysics.crystalStabilized
+    ) {
+      grandSkyPortalState.active = true;
+      grandSkyPortalState.progress = 0;
+      soundEngine.playSequenceSuccess(5);
+    }
+    if (grandSkyPortalState.active && grandSkyPortalState.progress < 1) {
+      grandSkyPortalState.progress = Math.min(1, grandSkyPortalState.progress + deltaTime * 0.32);
+    }
+  }
+
+  function drawGrandSkyPortal(context) {
+    if (!grandSkyPortalState.active || grandSkyPortalState.progress <= 0) return;
+    const geometry = getDiscGeometry();
+    const p = grandSkyPortalState.progress;
+    const r = geometry.outerRadius * (0.55 + p * 0.85);
+
+    context.save();
+    const grad = context.createRadialGradient(
+      geometry.centerX,
+      geometry.centerY,
+      r * 0.05,
+      geometry.centerX,
+      geometry.centerY,
+      r,
+    );
+    grad.addColorStop(0, `rgba(255, 252, 236, ${0.65 * p})`);
+    grad.addColorStop(0.35, `rgba(245, 207, 115, ${0.38 * p})`);
+    grad.addColorStop(0.7, `rgba(158, 255, 216, ${0.24 * p})`);
+    grad.addColorStop(1, "rgba(158, 255, 216, 0)");
+    context.fillStyle = grad;
+    context.beginPath();
+    context.arc(geometry.centerX, geometry.centerY, r, 0, Math.PI * 2);
+    context.fill();
+
+    context.strokeStyle = `rgba(255, 236, 178, ${0.75 * p})`;
+    context.lineWidth = 2.8;
+    context.beginPath();
+    context.arc(geometry.centerX, geometry.centerY, r * 0.78, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
   function updateUltimatePuzzle(deltaTime) {
     ultimatePuzzleState.stages.pitchAndSequence = Boolean(sequencesCompleted);
     ultimatePuzzleState.stages.sevenDiscSync = Boolean(multiDiscSyncState.validated);
@@ -5397,6 +5449,7 @@
     updateThirdPortalActivation(deltaTime);
     updateFourthPortalActivation(deltaTime);
     updateUltimatePuzzle(deltaTime);
+    updateGrandSkyPortal(deltaTime);
 
     for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {
       activeNetworkLinks[i].timer -= deltaTime;
@@ -5913,6 +5966,7 @@
       drawSecondPortalActivation(context);
       drawThirdPortalActivation(context);
       drawFourthPortalActivation(context);
+      drawGrandSkyPortal(context);
     } else {
       drawPortalActivation(context);
     }

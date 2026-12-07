@@ -305,6 +305,20 @@
     },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
+  const precisionWindow = {
+    angle: -Math.PI / 2,
+    speed: 0.62,
+    width: 0.44,
+    hitTimer: 0,
+    missTimer: 0,
+    streak: 0,
+  };
+  const resonanceInterruption = {
+    active: false,
+    timer: 0,
+    cooldown: 16,
+    duration: 2.2,
+  };
   const shatteredConstellationSections = [
     {
       id: "lyra-shard",
@@ -2690,6 +2704,102 @@
     });
   }
 
+  function updatePrecisionMechanics(deltaTime) {
+    precisionWindow.angle = (precisionWindow.angle + precisionWindow.speed * deltaTime) % (Math.PI * 2);
+    if (precisionWindow.hitTimer > 0) precisionWindow.hitTimer = Math.max(0, precisionWindow.hitTimer - deltaTime);
+    if (precisionWindow.missTimer > 0) precisionWindow.missTimer = Math.max(0, precisionWindow.missTimer - deltaTime);
+
+    if (resonanceInterruption.active) {
+      resonanceInterruption.timer -= deltaTime;
+      if (resonanceInterruption.timer <= 0) {
+        resonanceInterruption.active = false;
+        resonanceInterruption.cooldown = 14 + Math.random() * 6;
+      }
+    } else if (currentLevel > 0) {
+      resonanceInterruption.cooldown -= deltaTime;
+      if (resonanceInterruption.cooldown <= 0) {
+        resonanceInterruption.active = true;
+        resonanceInterruption.timer = resonanceInterruption.duration;
+      }
+    }
+  }
+
+  function checkPrecisionTimingHit(discIndex) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return false;
+    const delta = Math.abs(normalizedAngleDelta(disc.rotation - precisionWindow.angle));
+    if (delta <= precisionWindow.width * 0.5) {
+      precisionWindow.hitTimer = 0.45;
+      precisionWindow.streak += 1;
+      disc.pulseTimer = Math.max(disc.pulseTimer, 0.45);
+      return true;
+    }
+    precisionWindow.missTimer = 0.3;
+    precisionWindow.streak = 0;
+    return false;
+  }
+
+  function drawPrecisionTimingAndCountdown(context, geometry, seconds) {
+    const r = geometry.outerRadius * 1.03;
+    const startA = precisionWindow.angle - precisionWindow.width * 0.5;
+    const endA = precisionWindow.angle + precisionWindow.width * 0.5;
+    const hitBoost = precisionWindow.hitTimer > 0 ? 1 : 0;
+    const missBoost = precisionWindow.missTimer > 0 ? 1 : 0;
+
+    context.save();
+    // Rotating precision timing window arc
+    context.strokeStyle = hitBoost
+      ? "rgba(140, 255, 214, 0.92)"
+      : missBoost
+        ? "rgba(255, 118, 132, 0.85)"
+        : "rgba(164, 224, 255, 0.55)";
+    context.lineWidth = hitBoost ? 5 : 3.2;
+    context.beginPath();
+    context.ellipse(
+      geometry.centerX,
+      geometry.centerY,
+      r,
+      r * geometry.perspective,
+      0,
+      startA,
+      endA,
+    );
+    context.stroke();
+
+    // Rhythmic beat ring pulse
+    const beatPhase = (seconds * 1.5) % 1;
+    context.strokeStyle = `rgba(245, 207, 115, ${(1 - beatPhase) * 0.18})`;
+    context.lineWidth = 1.2;
+    context.beginPath();
+    context.ellipse(
+      geometry.centerX,
+      geometry.centerY,
+      geometry.outerRadius * (0.98 + beatPhase * 0.08),
+      geometry.outerRadius * (0.98 + beatPhase * 0.08) * geometry.perspective,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    context.stroke();
+
+    // Visual countdown arc during temporary resonance interruption
+    if (resonanceInterruption.active) {
+      const frac = Math.max(0, resonanceInterruption.timer / resonanceInterruption.duration);
+      context.strokeStyle = "rgba(255, 126, 148, 0.78)";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(
+        geometry.centerX,
+        geometry.centerY,
+        26,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * frac,
+      );
+      context.stroke();
+    }
+    context.restore();
+  }
+
   function isDiscAlignedToPitch(discIndex, targetPitch) {
     const disc = planisphereDiscs[discIndex];
     if (!disc) return false;
@@ -2831,6 +2941,7 @@
 
     drawStageMechanicalTrain(context, geometry);
     drawShatteredConstellation(context, geometry, time);
+    drawPrecisionTimingAndCountdown(context, geometry, time);
     drawNetworkConnections(context, geometry, time);
 
     if (currentLevel === 0 && gameMode === "playing") {
@@ -4473,6 +4584,7 @@
       disc.targetRotation = baseAngle + delta;
     }
     applyInterconnectedRotation(discIndex, delta);
+    checkPrecisionTimingHit(discIndex);
     soundEngine.playMechanicalTick(discIndex, 0.6);
     triggerMalletStrike(discIndex, disc.pitch, {
       velocity: 0.62,
@@ -4847,6 +4959,7 @@
 
     updateCamera(deltaTime, performance.now() / 1000);
     updateConstellationReconstruction(deltaTime);
+    updatePrecisionMechanics(deltaTime);
 
     for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {
       activeNetworkLinks[i].timer -= deltaTime;

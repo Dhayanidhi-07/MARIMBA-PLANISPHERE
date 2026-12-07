@@ -1418,7 +1418,10 @@
         const rating = starsEarned === 3 && accuracy >= 75 ? "S" : starsEarned >= 2 ? "A" : "B";
         writeSave(currentLevelIdx + 1, score);
         gameMode = "complete";
-        completionTitle.textContent = `LEVEL ${currentLevelIdx + 1} COMPLETED · ${lvl.name.toUpperCase()}`;
+        completionTitle.textContent =
+          currentLevelIdx === LEVELS.length - 1
+            ? "THE LAST CELESTIAL SYMPHONY · GRAND FINALE COMPLETE!"
+            : `LEVEL ${currentLevelIdx + 1} COMPLETED · ${lvl.name.toUpperCase()}`;
         completionStats.textContent = `Score: ${score} · Rating: ${rating} · Stability: ${Math.round(crystalBeam.stability)}% · Shards: ${shardsCollected}/${crystalFragments.length} · Accuracy: ${accuracy}% · Time: ${elapsedSec}s · Boss: ${silentConductor.active ? "Defeated" : "N/A"} · ${"★".repeat(starsEarned)}`;
         nextLevelBtn.hidden = currentLevelIdx >= LEVELS.length - 1;
         nextLevelBtn.textContent = `CONTINUE TO LEVEL ${currentLevelIdx + 2}`;

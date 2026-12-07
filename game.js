@@ -21,6 +21,23 @@
     { radius: 0.68, speed: 0.105, velocity: 0, color: "#547b7d", bright: "#8ce0d6", pitch: "#a8fff0", glyphs: 10, rotation: 1.4 },
     { radius: 0.46, speed: -0.14, velocity: 0, color: "#91663b", bright: "#e5b35e", pitch: "#ffe4a0", glyphs: 8, rotation: 2.8 },
   ];
+  const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
+  const overlayScreens = Array.from(document.querySelectorAll(".overlay-screen"));
+  const gameHud = document.getElementById("game-hud");
+  const hudLevelName = document.getElementById("hud-level-name");
+  const hudLevelNumber = document.getElementById("hud-level-number");
+  const stabilityValue = document.getElementById("stability-value");
+  const stabilityMeter = document.getElementById("stability-meter");
+  const stabilityFill = document.getElementById("stability-fill");
+  const pauseButton = document.getElementById("pause-button");
+  const motionToggle = document.getElementById("motion-toggle");
+  const pitchButtons = Array.from(document.querySelectorAll("[data-pitch]"));
+  const levels = [
+    { name: "The First Resonance", number: "LEVEL I" },
+    { name: "The Silver Orbit", number: "LEVEL II" },
+    { name: "The Sunken Scale", number: "LEVEL III" },
+  ];
+  const pitchNames = ["C", "D", "E", "F", "G", "A", "B"];
   const indicatorGlowSprites = [];
   const particleGlow = document.createElement("canvas");
   const particleGlowContext = particleGlow.getContext("2d");
@@ -34,6 +51,10 @@
   let activePointerId = null;
   let lastPointerAngle = 0;
   let lastPointerTime = 0;
+  let gameMode = "menu";
+  let currentLevel = 0;
+  let activePitch = "C";
+  let motionEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (!backgroundContext || !particleGlowContext) {
     throw new Error("Unable to create the canvas layers for the background.");
@@ -703,8 +724,9 @@
         const y = geometry.centerY + Math.sin(angle) * radius * geometry.perspective;
         const glowSize = shortSide * 0.044;
         const pulse = 0.62 + (Math.sin(time * 2.4 + pitch + discIndex) + 1) * 0.19;
+        const selectedPitch = pitchNames[pitch % pitchNames.length] === activePitch;
 
-        if (pitch % 3 === 0) {
+        if (pitch % 3 === 0 || selectedPitch) {
           context.globalAlpha = pulse;
           context.drawImage(
             indicatorGlowSprites[discIndex].sprite,
@@ -717,8 +739,14 @@
 
         context.globalAlpha = highlighted ? 1 : 0.78;
         context.beginPath();
-        context.arc(x, y, Math.max(1.7, shortSide * 0.005), 0, Math.PI * 2);
-        context.fillStyle = indicatorGlowSprites[discIndex].coreColor;
+        context.arc(
+          x,
+          y,
+          Math.max(1.7, shortSide * (selectedPitch ? 0.007 : 0.005)),
+          0,
+          Math.PI * 2,
+        );
+        context.fillStyle = selectedPitch ? "#fff3c9" : indicatorGlowSprites[discIndex].coreColor;
         context.fill();
       }
     });
@@ -825,7 +853,148 @@
     createAmbientFields();
   }
 
+  function hideOverlays() {
+    overlayScreens.forEach((screen) => {
+      screen.hidden = true;
+    });
+  }
+
+  function showOverlay(screenId) {
+    const screen = document.getElementById(screenId);
+    if (!screen || !overlayScreens.includes(screen)) {
+      throw new Error(`Unknown game screen: ${screenId}`);
+    }
+
+    hideOverlays();
+    screen.hidden = false;
+    const firstButton = screen.querySelector("button");
+    if (firstButton) firstButton.focus({ preventScroll: true });
+  }
+
+  function setCrystalStability(value) {
+    const stability = Math.max(0, Math.min(100, Math.round(value)));
+    stabilityValue.textContent = `${stability}%`;
+    stabilityMeter.setAttribute("aria-valuenow", String(stability));
+    stabilityFill.style.width = `${stability}%`;
+  }
+
+  function updateLevelHud() {
+    hudLevelName.textContent = levels[currentLevel].name;
+    hudLevelNumber.textContent = levels[currentLevel].number;
+  }
+
+  function showMainMenu() {
+    gameMode = "menu";
+    gameHud.hidden = true;
+    showOverlay("main-menu");
+  }
+
+  function startGame(levelIndex) {
+    if (!Number.isInteger(levelIndex) || !levels[levelIndex]) {
+      throw new Error(`Invalid level index: ${levelIndex}`);
+    }
+
+    currentLevel = levelIndex;
+    gameMode = "playing";
+    gameHud.hidden = false;
+    setCrystalStability(100);
+    updateLevelHud();
+    hideOverlays();
+    pauseButton.focus({ preventScroll: true });
+  }
+
+  function pauseGame() {
+    if (gameMode !== "playing") return;
+    gameMode = "paused";
+    showOverlay("pause-screen");
+  }
+
+  function resumeGame() {
+    if (gameMode !== "paused") return;
+    gameMode = "playing";
+    hideOverlays();
+    pauseButton.focus({ preventScroll: true });
+  }
+
+  function restartGame() {
+    planisphereDiscs.forEach((disc, index) => {
+      disc.rotation = startingDiscRotations[index];
+      disc.velocity = 0;
+    });
+    startGame(currentLevel);
+  }
+
+  function setActivePitch(pitch) {
+    const pitchButton = pitchButtons.find((button) => button.dataset.pitch === pitch);
+    if (!pitchButton) {
+      throw new Error(`Unknown musical pitch: ${pitch}`);
+    }
+
+    activePitch = pitch;
+    pitchButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button === pitchButton));
+    });
+  }
+
+  function initializeGameUi() {
+    gameHud.hidden = true;
+    motionToggle.checked = motionEnabled;
+    document.body.classList.toggle("motion-disabled", !motionEnabled);
+    setCrystalStability(100);
+    updateLevelHud();
+
+    document.getElementById("play-button").addEventListener("click", () => {
+      startGame(currentLevel);
+    });
+
+    document.querySelectorAll("[data-open-screen]").forEach((button) => {
+      button.addEventListener("click", () => showOverlay(button.dataset.openScreen));
+    });
+
+    document.querySelectorAll("[data-back-menu]").forEach((button) => {
+      button.addEventListener("click", showMainMenu);
+    });
+
+    document.querySelectorAll("[data-level]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const levelIndex = Number(button.dataset.level);
+        startGame(levelIndex);
+      });
+    });
+
+    pitchButtons.forEach((button) => {
+      button.addEventListener("click", () => setActivePitch(button.dataset.pitch));
+    });
+
+    document.getElementById("pause-button").addEventListener("click", pauseGame);
+    document.getElementById("resume-button").addEventListener("click", resumeGame);
+    document.getElementById("restart-button").addEventListener("click", restartGame);
+    document.getElementById("return-menu-button").addEventListener("click", showMainMenu);
+    motionToggle.addEventListener("change", () => {
+      motionEnabled = motionToggle.checked;
+      document.body.classList.toggle("motion-disabled", !motionEnabled);
+      if (!motionEnabled) {
+        planisphereDiscs.forEach((disc) => {
+          disc.velocity = 0;
+        });
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (gameMode === "playing") {
+        pauseGame();
+      } else if (gameMode === "paused") {
+        resumeGame();
+      } else if (document.getElementById("main-menu").hidden) {
+        showMainMenu();
+      }
+    });
+  }
+
   function update(deltaTime) {
+    if (gameMode === "paused" || !motionEnabled) return;
+
     planisphereDiscs.forEach((disc, index) => {
       if (index === activeDiscIndex) return;
 
@@ -838,7 +1007,7 @@
   function render(timestamp) {
     context.drawImage(backgroundLayer, 0, 0, viewWidth, viewHeight);
 
-    const seconds = timestamp / 1000;
+    const seconds = motionEnabled ? timestamp / 1000 : 0;
     particleField.forEach((particle) => {
       const y = (particle.y * viewHeight - seconds * particle.speed) % viewHeight;
       const x =
@@ -864,7 +1033,7 @@
     });
 
     context.globalAlpha = 1;
-    drawPlanisphere(context, timestamp);
+    drawPlanisphere(context, motionEnabled ? timestamp : 0);
   }
 
   function frame(timestamp) {
@@ -951,5 +1120,6 @@
   resizeCanvas();
   createParticleGlow();
   createIndicatorGlowSprites();
+  initializeGameUi();
   window.requestAnimationFrame(frame);
 })();

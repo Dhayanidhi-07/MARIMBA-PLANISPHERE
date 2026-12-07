@@ -16,6 +16,165 @@
       >
         Your browser does not support the HTML canvas.
       </canvas>
+
+      <div class="game-ui">
+        <section class="game-hud" id="game-hud" aria-label="Gameplay status" hidden>
+          <div class="hud-status">
+            <div class="level-readout">
+              <span class="eyebrow">CURRENT CHAMBER</span>
+              <strong id="hud-level-name">The First Resonance</strong>
+              <span class="level-number" id="hud-level-number">LEVEL I</span>
+            </div>
+            <div class="stability-readout">
+              <div class="stability-heading">
+                <span>CRYSTAL STABILITY</span>
+                <output id="stability-value">100%</output>
+              </div>
+              <div
+                class="stability-meter"
+                id="stability-meter"
+                role="meter"
+                aria-label="Crystal stability"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="100"
+              >
+                <span id="stability-fill"></span>
+              </div>
+            </div>
+          </div>
+
+          <button class="pause-button" id="pause-button" type="button" aria-label="Pause game">
+            <span aria-hidden="true">Ⅱ</span>
+          </button>
+
+          <div class="pitch-dock">
+            <span class="pitch-caption">RESONANCE PITCH</span>
+            <div class="pitch-indicators" role="group" aria-label="Choose a musical pitch">
+              <button type="button" data-pitch="C" aria-pressed="true">C</button>
+              <button type="button" data-pitch="D" aria-pressed="false">D</button>
+              <button type="button" data-pitch="E" aria-pressed="false">E</button>
+              <button type="button" data-pitch="F" aria-pressed="false">F</button>
+              <button type="button" data-pitch="G" aria-pressed="false">G</button>
+              <button type="button" data-pitch="A" aria-pressed="false">A</button>
+              <button type="button" data-pitch="B" aria-pressed="false">B</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="overlay-screen menu-screen" id="main-menu" aria-labelledby="game-title">
+          <div class="menu-panel">
+            <span class="title-mark" aria-hidden="true">✦</span>
+            <p class="eyebrow">THE FORGOTTEN AMPHITHEATER</p>
+            <h1 id="game-title">MARIMBA <span>PLANISPHERE</span></h1>
+            <p class="menu-description">Awaken the ancient instrument. Set the stars in motion.</p>
+            <nav class="main-navigation" aria-label="Main menu">
+              <button class="menu-button primary-button" id="play-button" type="button">
+                <span>PLAY</span><span class="button-detail">Begin your journey</span>
+              </button>
+              <button class="menu-button" data-open-screen="level-select" type="button">
+                <span>LEVEL SELECT</span><span class="button-arrow" aria-hidden="true">›</span>
+              </button>
+              <button class="menu-button" data-open-screen="settings-screen" type="button">
+                <span>SETTINGS</span><span class="button-arrow" aria-hidden="true">›</span>
+              </button>
+              <button class="menu-button" data-open-screen="how-to-screen" type="button">
+                <span>HOW TO PLAY</span><span class="button-arrow" aria-hidden="true">›</span>
+              </button>
+            </nav>
+            <p class="menu-footnote">A quiet cosmos. An instrument waiting to be heard.</p>
+          </div>
+        </section>
+
+        <section
+          class="overlay-screen"
+          id="level-select"
+          aria-labelledby="level-select-title"
+          aria-modal="true"
+          role="dialog"
+          hidden
+        >
+          <div class="menu-panel sub-panel">
+            <button class="back-button" data-back-menu type="button" aria-label="Back to main menu">←</button>
+            <p class="eyebrow">CHOOSE YOUR DESTINATION</p>
+            <h2 id="level-select-title">Select a chamber</h2>
+            <div class="level-options">
+              <button class="level-option" data-level="0" type="button">
+                <span class="level-number">LEVEL I</span><strong>The First Resonance</strong><span>Enter the amphitheater</span>
+              </button>
+              <button class="level-option" data-level="1" type="button">
+                <span class="level-number">LEVEL II</span><strong>The Silver Orbit</strong><span>Follow the lunar harmonics</span>
+              </button>
+              <button class="level-option" data-level="2" type="button">
+                <span class="level-number">LEVEL III</span><strong>The Sunken Scale</strong><span>Descend into the ancient song</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          class="overlay-screen"
+          id="settings-screen"
+          aria-labelledby="settings-title"
+          aria-modal="true"
+          role="dialog"
+          hidden
+        >
+          <div class="menu-panel sub-panel">
+            <button class="back-button" data-back-menu type="button" aria-label="Back to main menu">←</button>
+            <p class="eyebrow">TUNE YOUR EXPERIENCE</p>
+            <h2 id="settings-title">Settings</h2>
+            <label class="setting-row" for="motion-toggle">
+              <span><strong>Ambient motion</strong><small>Animate the celestial rings and lights</small></span>
+              <input id="motion-toggle" type="checkbox" checked>
+            </label>
+            <p class="panel-note">Sound is not enabled in this preview.</p>
+          </div>
+        </section>
+
+        <section
+          class="overlay-screen"
+          id="how-to-screen"
+          aria-labelledby="how-to-title"
+          aria-modal="true"
+          role="dialog"
+          hidden
+        >
+          <div class="menu-panel sub-panel">
+            <button class="back-button" data-back-menu type="button" aria-label="Back to main menu">←</button>
+            <p class="eyebrow">A MOMENT TO LEARN</p>
+            <h2 id="how-to-title">How to play</h2>
+            <ol class="instruction-list">
+              <li><span>01</span><p>Drag any of the three engraved rings to turn the planisphere.</p></li>
+              <li><span>02</span><p>Choose a pitch from the glowing indicators along the bottom.</p></li>
+              <li><span>03</span><p>Watch crystal stability and pause whenever you need a moment.</p></li>
+            </ol>
+          </div>
+        </section>
+
+        <section
+          class="overlay-screen"
+          id="pause-screen"
+          aria-labelledby="pause-title"
+          aria-modal="true"
+          role="dialog"
+          hidden
+        >
+          <div class="menu-panel sub-panel compact-panel">
+            <p class="eyebrow">THE STARS CAN WAIT</p>
+            <h2 id="pause-title">Paused</h2>
+            <button class="menu-button primary-button" id="resume-button" type="button">
+              <span>RESUME</span>
+            </button>
+            <button class="menu-button" id="restart-button" type="button">
+              <span>RESTART CHAMBER</span><span class="button-arrow" aria-hidden="true">›</span>
+            </button>
+            <button class="menu-button" id="return-menu-button" type="button">
+              <span>MAIN MENU</span><span class="button-arrow" aria-hidden="true">›</span>
+            </button>
+          </div>
+        </section>
+      </div>
     </main>
   </body>
 </html>

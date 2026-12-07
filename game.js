@@ -159,10 +159,10 @@
         { x: 0.72, y: 0.64, w: 0.18, h: 0.03 },
       ],
       mechanisms: [
-        { x: 0.21, y: 0.56, target: "D", octave: 4 },
-        { x: 0.47, y: 0.44, target: "F", octave: 4 },
-        { x: 0.74, y: 0.36, target: "A", octave: 5 },
-        { x: 0.81, y: 0.58, target: "C", octave: 5 },
+        { x: 0.21, y: 0.56, name: "Disc I · Solar", color: "#f5cf73", target: "D", octave: 4 },
+        { x: 0.47, y: 0.44, name: "Disc II · Lunar", color: "#8ce0d6", target: "F", octave: 4 },
+        { x: 0.74, y: 0.36, name: "Disc III · Celestial", color: "#c8b4ff", target: "A", octave: 5 },
+        { x: 0.81, y: 0.58, name: "Disc IV · Harmonic", color: "#9effd8", target: "C", octave: 5 },
       ],
       portal: { x: 0.88, y: 0.72 },
     },
@@ -432,7 +432,8 @@
       score += 50;
       crystalBeam.pos *= 0.45;
       crystalBeam.vel = 0;
-      emitBurst(m.x, m.y, "#8ce0d6");
+      emitBurst(m.x, m.y, m.color || "#8ce0d6");
+      resonanceWaves.push({ x: m.x, y: m.y, r: 18, alpha: 0.9, color: m.color || "#8ce0d6" });
       showToast(`✦ ${m.name || "Disc"} tuned to ${pitch}!`);
     } else {
       crystalBeam.vel += dir * 0.18;
@@ -944,8 +945,9 @@
     // Resonance Waves
     resonanceWaves.forEach((w) => {
       ctx.save();
-      ctx.strokeStyle = `rgba(140, 224, 214, ${Math.max(0, w.alpha)})`;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = w.color || `rgba(140, 224, 214, ${Math.max(0, w.alpha)})`;
+      ctx.globalAlpha = Math.max(0, w.alpha);
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(w.x * viewW, w.y * viewH, w.r, 0, Math.PI * 2);
       ctx.stroke();

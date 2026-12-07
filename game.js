@@ -5909,6 +5909,35 @@
     context.fillStyle = goldGrad;
     context.fillRect(0, 0, viewWidth, viewHeight);
 
+    // Atmospheric light rays
+    context.save();
+    for (let i = 0; i < 3; i += 1) {
+      const rayX = viewWidth * (0.2 + i * 0.3) + Math.sin(seconds * 0.14 + i) * 24;
+      const rayGrad = context.createLinearGradient(rayX, 0, rayX + viewWidth * 0.12, viewHeight * 0.85);
+      rayGrad.addColorStop(0, "rgba(245, 207, 115, 0.045)");
+      rayGrad.addColorStop(1, "rgba(245, 207, 115, 0)");
+      context.fillStyle = rayGrad;
+      context.beginPath();
+      context.moveTo(rayX - 28, 0);
+      context.lineTo(rayX + 28, 0);
+      context.lineTo(rayX + viewWidth * 0.16, viewHeight * 0.85);
+      context.lineTo(rayX + viewWidth * 0.06, viewHeight * 0.85);
+      context.closePath();
+      context.fill();
+    }
+
+    // Small golden celestial particles
+    for (let g = 0; g < 18; g += 1) {
+      const gx = ((g * 0.17 + seconds * 0.012) % 1) * viewWidth;
+      const gy = ((g * 0.23 - seconds * 0.018 + 10) % 1) * viewHeight;
+      const gAlpha = 0.22 + 0.25 * Math.sin(seconds * 1.6 + g);
+      context.fillStyle = `rgba(245, 207, 115, ${Math.max(0.05, gAlpha)})`;
+      context.beginPath();
+      context.arc(gx, gy, 1.35, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+
     observatoryNebulae.forEach((cloud) => {
       const shift = getParallaxOffset(cloud.depth);
       const cx = cloud.x * viewWidth + shift.x + Math.sin(seconds * 0.09 + cloud.phase) * 14;

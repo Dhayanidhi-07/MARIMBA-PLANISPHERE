@@ -25,6 +25,7 @@
   const ctxRotateRight = document.getElementById("ctx-rotate-right");
   const ctxTiltLeft = document.getElementById("ctx-tilt-left");
   const ctxTiltRight = document.getElementById("ctx-tilt-right");
+  const ctxConfirmBtn = document.getElementById("ctx-confirm-btn");
 
   const mobileJoystick = document.getElementById("mobile-joystick");
   const joystickBase = document.getElementById("joystick-base");
@@ -136,9 +137,9 @@
         { x: 0.66, y: 0.60, w: 0.20, h: 0.03 },
       ],
       mechanisms: [
-        { x: 0.24, y: 0.54, target: "C", octave: 4 },
-        { x: 0.50, y: 0.42, target: "E", octave: 4 },
-        { x: 0.76, y: 0.54, target: "G", octave: 5 },
+        { x: 0.24, y: 0.54, name: "Outer Disc", color: "#f5cf73", target: "C", targetDeg: 45, octave: 4 },
+        { x: 0.50, y: 0.42, name: "Orbit Disc", color: "#8ce0d6", target: "E", targetDeg: 120, octave: 4 },
+        { x: 0.76, y: 0.54, name: "Inner Disc", color: "#c8b4ff", target: "G", targetDeg: 225, octave: 5 },
       ],
       portal: { x: 0.86, y: 0.70 },
     },
@@ -244,6 +245,7 @@
   let currentLevelIdx = 0;
   let score = 0;
   let nearbyMechIdx = -1;
+  let interactingMechIdx = -1;
   let portalUnlocked = false;
   let portalPulse = 0;
 
@@ -357,6 +359,7 @@
 
     portalUnlocked = false;
     nearbyMechIdx = -1;
+    interactingMechIdx = -1;
     hudLevelBadge.textContent = `LEVEL ${currentLevelIdx + 1}`;
     hudLevelName.textContent = lvl.name;
     hudObjectiveText.textContent = lvl.objective;
@@ -405,7 +408,12 @@
     soundEngine.playMarimba(pitch, m.octave, 0.25);
     if (pitch === m.target) {
       score += 50;
+      crystalBeam.pos *= 0.45;
+      crystalBeam.vel = 0;
       emitBurst(m.x, m.y, "#8ce0d6");
+      showToast(`✦ ${m.name || "Disc"} tuned to ${pitch}!`);
+    } else {
+      crystalBeam.vel += dir * 0.18;
     }
     updateHud();
   }
@@ -438,10 +446,12 @@
     }
     hudScorePill.textContent = `SCORE ${score}`;
 
-    if (nearbyMechIdx >= 0 && mechanisms[nearbyMechIdx]) {
-      const m = mechanisms[nearbyMechIdx];
+    const activeIdx = interactingMechIdx >= 0 ? interactingMechIdx : nearbyMechIdx;
+    if (activeIdx >= 0 && mechanisms[activeIdx]) {
+      const m = mechanisms[activeIdx];
       contextPanel.hidden = false;
-      contextMechName.textContent = `Marimba Disc ${nearbyMechIdx + 1} (Target: ${m.target})`;
+      const deg = Math.round(((m.rotation * 180) / Math.PI % 360 + 360) % 360);
+      contextMechName.textContent = `${m.name || `Disc ${activeIdx + 1}`} · ${deg}° (Target: ${m.target})`;
       contextMechPitch.textContent = PITCHES[m.pitchIdx];
     } else {
       contextPanel.hidden = true;
@@ -461,8 +471,14 @@
     if (gameMode !== "playing") return;
     const lvl = LEVELS[currentLevelIdx];
 
-    // 1. Player Movement & Platform Collisions
-    const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joystickInputX;
+    // 1. Player Movement & Platform Collisions (locked while tuning a disc)
+    const moveDir = interactingMechIdx >= 0 ? 0 : (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joystickInputX;
+    if (interactingMechIdx >= 0) {
+      const rotInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      if (rotInput !== 0) {
+        mechanisms[interactingMechIdx].rotation += rotInput * dt * 2.2;
+      }
+    }
     const clampedMove = Math.max(-1, Math.min(1, moveDir));
     if (Math.abs(clampedMove) > 0.05) player.facing = Math.sign(clampedMove);
     player.vx = clampedMove * 0.28;
@@ -722,7 +738,7 @@
       ctx.translate(mx, my);
       ctx.rotate(m.rotation);
       ctx.fillStyle = m.dampened > 0 ? "rgba(255, 100, 120, 0.35)" : solved ? "rgba(140, 224, 214, 0.28)" : "rgba(245, 207, 115, 0.22)";
-      ctx.strokeStyle = isNear ? "#ffffff" : solved ? "#8ce0d6" : "#f5cf73";
+      ctx.strokeStyle = isNear ? "#ffffff" : solved ? "#8ce0d6" : (m.color || "#f5cf73");
       ctx.lineWidth = isNear ? 2.6 : 1.8;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -743,6 +759,11 @@
       ctx.font = "bold 12px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(PITCHES[m.pitchIdx], mx, my - r - 8);
+      if (isNear && interactingMechIdx < 0) {
+        ctx.fillStyle = "#f5cf73";
+        ctx.font = "bold 11px sans-serif";
+        ctx.fillText("PRESS E TO INTERACT", mx, my + r + 16);
+      }
     });
 
     // Acoustic Dampeners
@@ -878,9 +899,19 @@
     if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = true;
     if (e.code === "Space" || e.code === "KeyW" || e.code === "ArrowUp") keys.jump = true;
     if (e.code === "KeyE" && gameMode === "playing" && nearbyMechIdx >= 0) {
-      rotateMechanism(nearbyMechIdx, 1);
+      if (interactingMechIdx < 0) {
+        interactingMechIdx = nearbyMechIdx;
+        strikeMechanism(interactingMechIdx);
+      } else {
+        rotateMechanism(interactingMechIdx, 1);
+      }
     }
     if (e.code === "Escape") {
+      if (interactingMechIdx >= 0) {
+        interactingMechIdx = -1;
+        updateHud();
+        return;
+      }
       if (gameMode === "playing") {
         gameMode = "paused";
         pauseScreen.hidden = false;
@@ -916,6 +947,12 @@
   ctxStrikeBtn.addEventListener("click", () => nearbyMechIdx >= 0 && strikeMechanism(nearbyMechIdx));
   ctxTiltLeft.addEventListener("pointerdown", () => { crystalBeam.tiltInput = -1; });
   ctxTiltRight.addEventListener("pointerdown", () => { crystalBeam.tiltInput = 1; });
+  if (ctxConfirmBtn) {
+    ctxConfirmBtn.addEventListener("click", () => {
+      interactingMechIdx = -1;
+      updateHud();
+    });
+  }
   window.addEventListener("pointerup", () => { crystalBeam.tiltInput = 0; });
 
   soundToggleBtn.addEventListener("click", () => {

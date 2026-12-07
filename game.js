@@ -30,8 +30,18 @@
       holdDirection: 0,
       pulseTimer: 0,
       alignFlashTimer: 0,
+      malletStrikeTimer: 0,
+      soundingTimer: 0,
+      lastSlotIndex: -1,
+      lastNoteTime: 0,
+      lastTickTime: 0,
       mechanicalPhase: 0,
       gearRatio: -2.4,
+      octave: 3,
+      timbre: "rosewood",
+      pan: -0.24,
+      malletHardness: 0.45,
+      sustain: 1.35,
       color: "#b8863f",
       bright: "#f5cf73",
       pitchColor: "#ffd66c",
@@ -51,8 +61,18 @@
       holdDirection: 0,
       pulseTimer: 0,
       alignFlashTimer: 0,
+      malletStrikeTimer: 0,
+      soundingTimer: 0,
+      lastSlotIndex: -1,
+      lastNoteTime: 0,
+      lastTickTime: 0,
       mechanicalPhase: 0,
       gearRatio: 3.1,
+      octave: 4,
+      timbre: "crystal",
+      pan: -0.08,
+      malletHardness: 0.62,
+      sustain: 1.05,
       color: "#547b7d",
       bright: "#8ce0d6",
       pitchColor: "#a8fff0",
@@ -72,8 +92,18 @@
       holdDirection: 0,
       pulseTimer: 0,
       alignFlashTimer: 0,
+      malletStrikeTimer: 0,
+      soundingTimer: 0,
+      lastSlotIndex: -1,
+      lastNoteTime: 0,
+      lastTickTime: 0,
       mechanicalPhase: 0,
       gearRatio: -3.8,
+      octave: 5,
+      timbre: "amber",
+      pan: 0.08,
+      malletHardness: 0.72,
+      sustain: 0.85,
       color: "#91663b",
       bright: "#e5b35e",
       pitchColor: "#ffe4a0",
@@ -93,8 +123,18 @@
       holdDirection: 0,
       pulseTimer: 0,
       alignFlashTimer: 0,
+      malletStrikeTimer: 0,
+      soundingTimer: 0,
+      lastSlotIndex: -1,
+      lastNoteTime: 0,
+      lastTickTime: 0,
       mechanicalPhase: 0,
       gearRatio: 4.6,
+      octave: 6,
+      timbre: "celesta",
+      pan: 0.24,
+      malletHardness: 0.55,
+      sustain: 0.95,
       color: "#6a588a",
       bright: "#c8b4ff",
       pitchColor: "#eadcff",
@@ -114,8 +154,12 @@
   const stabilityValue = document.getElementById("stability-value");
   const stabilityMeter = document.getElementById("stability-meter");
   const stabilityFill = document.getElementById("stability-fill");
+  const soundToggleButton = document.getElementById("sound-toggle-button");
   const pauseButton = document.getElementById("pause-button");
   const motionToggle = document.getElementById("motion-toggle");
+  const soundToggle = document.getElementById("sound-toggle");
+  const volumeSlider = document.getElementById("volume-slider");
+  const volumeValue = document.getElementById("volume-value");
   const pitchCaption = document.getElementById("pitch-caption");
   const pitchButtons = Array.from(document.querySelectorAll("[data-pitch]"));
   const constellationSteps = Array.from(document.querySelectorAll("[data-constellation-step]"));
@@ -134,9 +178,11 @@
     { name: "The Sunken Scale", number: "LEVEL III" },
   ];
   const pitchNames = ["C", "D", "E", "F", "G", "A", "B"];
+  const pitchSemitones = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const indicatorGlowSprites = [];
   const feedbackEffects = [];
   const holdButtonTimers = new Map();
+  const portalChordTimers = [];
   const particleGlow = document.createElement("canvas");
   const particleGlowContext = particleGlow.getContext("2d");
   let previousTime = 0;
@@ -154,6 +200,8 @@
   let currentLevel = 0;
   let activePitch = "C";
   let motionEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let soundEnabled = true;
+  let masterVolume = 0.8;
   let crystalStability = -1;
   let alignedDiscs = [false, false, false, false];
   let previousAlignedDiscs = [false, false, false, false];
@@ -166,6 +214,334 @@
   let sceneTransitionTimer = 0;
   let sceneTransitionProgress = 0;
   const sceneTransitionDuration = 2.4;
+
+  const soundEngine = (() => {
+    let audioCtx = null;
+    let masterGain = null;
+    let dryGain = null;
+    let wetGain = null;
+    let convolver = null;
+    let compressor = null;
+    let noiseBuffer = null;
+
+    function getAudioContextClass() {
+      return window.AudioContext || window.webkitAudioContext || null;
+    }
+
+    function buildNoiseBuffer(ctx) {
+      const length = Math.floor(ctx.sampleRate * 0.5);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      return buffer;
+    }
+
+    function buildReverbBuffer(ctx, duration = 1.75, decay = 2.6) {
+      const length = Math.floor(ctx.sampleRate * duration);
+      const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+      for (let channel = 0; channel < 2; channel += 1) {
+        const data = buffer.getChannelData(channel);
+        for (let i = 0; i < length; i += 1) {
+          const env = Math.pow(1 - i / length, decay);
+          const early = i < ctx.sampleRate * 0.045 ? 0.5 : 1;
+          data[i] = (Math.random() * 2 - 1) * env * early;
+        }
+      }
+      return buffer;
+    }
+
+    function ensureContext() {
+      const AudioContextClass = getAudioContextClass();
+      if (!AudioContextClass) return null;
+
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+        compressor = audioCtx.createDynamicsCompressor();
+        compressor.threshold.value = -16;
+        compressor.knee.value = 18;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.004;
+        compressor.release.value = 0.2;
+
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = soundEnabled ? masterVolume : 0;
+
+        dryGain = audioCtx.createGain();
+        dryGain.gain.value = 0.86;
+
+        wetGain = audioCtx.createGain();
+        wetGain.gain.value = currentScene === "resonance" ? 0.42 : 0.26;
+
+        convolver = audioCtx.createConvolver();
+        convolver.buffer = buildReverbBuffer(audioCtx);
+
+        dryGain.connect(compressor);
+        convolver.connect(wetGain);
+        wetGain.connect(compressor);
+        compressor.connect(masterGain);
+        masterGain.connect(audioCtx.destination);
+
+        noiseBuffer = buildNoiseBuffer(audioCtx);
+      }
+
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function getOutputNode(ctx, pan) {
+      if (typeof ctx.createStereoPanner === "function") {
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        panner.connect(dryGain);
+        panner.connect(convolver);
+        return panner;
+      }
+      const splitterGain = ctx.createGain();
+      splitterGain.connect(dryGain);
+      splitterGain.connect(convolver);
+      return splitterGain;
+    }
+
+    function getNoteFrequency(pitchName, octave, centsOffset = 0) {
+      const semitone = pitchSemitones[pitchName] ?? 0;
+      const midi = (octave + 1) * 12 + semitone;
+      return 440 * Math.pow(2, (midi - 69 + centsOffset / 100) / 12);
+    }
+
+    function strikeMarimba(discIndex, pitchName, options = {}) {
+      if (!soundEnabled || masterVolume <= 0.001) return;
+      const ctx = ensureContext();
+      const disc = planisphereDiscs[discIndex];
+      if (!ctx || !disc) return;
+
+      const {
+        velocity = 0.78,
+        centsOffset = 0,
+        delay = 0,
+        harmonicShimmer = false,
+        withMalletClick = true,
+      } = options;
+
+      const clampedVel = Math.max(0.15, Math.min(1, velocity));
+      const now = ctx.currentTime + delay;
+      const freq = getNoteFrequency(pitchName, disc.octave, centsOffset);
+      const output = getOutputNode(ctx, disc.pan);
+
+      const voiceFilter = ctx.createBiquadFilter();
+      voiceFilter.type = "lowpass";
+      const baseCutoff =
+        disc.timbre === "celesta"
+          ? 2900
+          : disc.timbre === "rosewood"
+            ? 2400
+            : 3800;
+      voiceFilter.frequency.setValueAtTime(
+        Math.min(7200, baseCutoff + clampedVel * 2200 * disc.malletHardness),
+        now,
+      );
+      voiceFilter.Q.value = 0.75;
+      voiceFilter.connect(output);
+
+      // 1. Primary marimba bar fundamental (sine + warm resonator triangle)
+      const fundOsc = ctx.createOscillator();
+      const fundGain = ctx.createGain();
+      fundOsc.type = "sine";
+      fundOsc.frequency.setValueAtTime(freq, now);
+      fundGain.gain.setValueAtTime(0.0001, now);
+      fundGain.gain.linearRampToValueAtTime(0.32 * clampedVel, now + 0.004);
+      fundGain.gain.exponentialRampToValueAtTime(0.0001, now + disc.sustain);
+      fundOsc.connect(fundGain);
+      fundGain.connect(voiceFilter);
+      fundOsc.start(now);
+      fundOsc.stop(now + disc.sustain + 0.05);
+
+      const bodyOsc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      bodyOsc.type = "triangle";
+      bodyOsc.frequency.setValueAtTime(
+        disc.timbre === "celesta" ? freq * 0.5 : freq,
+        now,
+      );
+      const bodyPeak = disc.timbre === "rosewood" ? 0.14 : disc.timbre === "celesta" ? 0.11 : 0.09;
+      bodyGain.gain.setValueAtTime(0.0001, now);
+      bodyGain.gain.linearRampToValueAtTime(bodyPeak * clampedVel, now + 0.006);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + disc.sustain * 0.68);
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(voiceFilter);
+      bodyOsc.start(now);
+      bodyOsc.stop(now + disc.sustain * 0.72 + 0.04);
+
+      // 2. Marimba arch-cut 4th harmonic (3.98x) + crystalline/amber overtone
+      const overtoneRatio = disc.timbre === "crystal" ? 2.0 : 3.98;
+      const overtoneOsc = ctx.createOscillator();
+      const overtoneGain = ctx.createGain();
+      overtoneOsc.type = "sine";
+      overtoneOsc.frequency.setValueAtTime(freq * overtoneRatio, now);
+      const overtonePeak = (disc.timbre === "crystal" ? 0.13 : 0.11) * clampedVel;
+      const overtoneDecay = disc.timbre === "crystal" ? 0.34 : 0.19;
+      overtoneGain.gain.setValueAtTime(0.0001, now);
+      overtoneGain.gain.linearRampToValueAtTime(overtonePeak, now + 0.002);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + overtoneDecay);
+      overtoneOsc.connect(overtoneGain);
+      overtoneGain.connect(voiceFilter);
+      overtoneOsc.start(now);
+      overtoneOsc.stop(now + overtoneDecay + 0.03);
+
+      // 3. Mallet strike transient (woody knock + filtered yarn/felt impact noise)
+      if (withMalletClick) {
+        const knockOsc = ctx.createOscillator();
+        const knockGain = ctx.createGain();
+        knockOsc.type = "triangle";
+        const knockStart = Math.min(4400, freq * (2.5 + disc.malletHardness));
+        knockOsc.frequency.setValueAtTime(knockStart, now);
+        knockOsc.frequency.exponentialRampToValueAtTime(Math.max(90, freq * 0.9), now + 0.02);
+        knockGain.gain.setValueAtTime(0.0001, now);
+        knockGain.gain.linearRampToValueAtTime(0.16 * clampedVel * disc.malletHardness, now + 0.0015);
+        knockGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
+        knockOsc.connect(knockGain);
+        knockGain.connect(voiceFilter);
+        knockOsc.start(now);
+        knockOsc.stop(now + 0.03);
+
+        if (noiseBuffer) {
+          const noiseSrc = ctx.createBufferSource();
+          noiseSrc.buffer = noiseBuffer;
+          const noiseFilter = ctx.createBiquadFilter();
+          noiseFilter.type = "bandpass";
+          noiseFilter.frequency.setValueAtTime(
+            1200 + disc.malletHardness * 2100 + discIndex * 280,
+            now,
+          );
+          noiseFilter.Q.value = 2.1;
+          const noiseGain = ctx.createGain();
+          noiseGain.gain.setValueAtTime(0.0001, now);
+          noiseGain.gain.linearRampToValueAtTime(0.095 * clampedVel, now + 0.0015);
+          noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+          noiseSrc.connect(noiseFilter);
+          noiseFilter.connect(noiseGain);
+          noiseGain.connect(output);
+          noiseSrc.start(now);
+          noiseSrc.stop(now + 0.03);
+        }
+      }
+
+      // 4. Harmonic alignment shimmer (octave/fifth bloom)
+      if (harmonicShimmer) {
+        [1.5, 2].forEach((mult, idx) => {
+          const shimOsc = ctx.createOscillator();
+          const shimGain = ctx.createGain();
+          shimOsc.type = "sine";
+          shimOsc.frequency.setValueAtTime(freq * mult, now + 0.018 * idx);
+          shimGain.gain.setValueAtTime(0.0001, now + 0.018 * idx);
+          shimGain.gain.linearRampToValueAtTime(0.075 * clampedVel, now + 0.04 + 0.018 * idx);
+          shimGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+          shimOsc.connect(shimGain);
+          shimGain.connect(output);
+          shimOsc.start(now + 0.018 * idx);
+          shimOsc.stop(now + 1.0);
+        });
+      }
+    }
+
+    function playMalletActivation(discIndex, strength = 0.6) {
+      if (!soundEnabled || masterVolume <= 0.001) return;
+      const ctx = ensureContext();
+      const disc = planisphereDiscs[discIndex];
+      if (!ctx || !disc) return;
+
+      const now = ctx.currentTime;
+      const freq = getNoteFrequency(disc.pitch, disc.octave);
+      const output = getOutputNode(ctx, disc.pan);
+
+      const tapOsc = ctx.createOscillator();
+      const tapGain = ctx.createGain();
+      tapOsc.type = "sine";
+      tapOsc.frequency.setValueAtTime(Math.min(3200, freq * 2.02), now);
+      tapOsc.frequency.exponentialRampToValueAtTime(freq, now + 0.025);
+      tapGain.gain.setValueAtTime(0.0001, now);
+      tapGain.gain.linearRampToValueAtTime(0.08 * strength, now + 0.002);
+      tapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+      tapOsc.connect(tapGain);
+      tapGain.connect(output);
+      tapOsc.start(now);
+      tapOsc.stop(now + 0.08);
+    }
+
+    function playMechanicalTick(discIndex, speedFactor = 0.5) {
+      if (!soundEnabled || masterVolume <= 0.001) return;
+      const ctx = ensureContext();
+      const disc = planisphereDiscs[discIndex];
+      if (!ctx || !disc || !noiseBuffer) return;
+
+      const now = ctx.currentTime;
+      const output = getOutputNode(ctx, disc.pan);
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(2200 + discIndex * 450, now);
+      filter.Q.value = 5.5;
+
+      const gain = ctx.createGain();
+      const amp = 0.035 + Math.min(0.05, speedFactor * 0.035);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(amp, now + 0.001);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(output);
+      src.start(now);
+      src.stop(now + 0.02);
+    }
+
+    function setEnabled(enabled) {
+      soundEnabled = Boolean(enabled);
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(
+          soundEnabled ? masterVolume : 0,
+          audioCtx.currentTime,
+          0.02,
+        );
+      }
+    }
+
+    function setVolume(volume01) {
+      masterVolume = Math.max(0, Math.min(1, volume01));
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(
+          soundEnabled ? masterVolume : 0,
+          audioCtx.currentTime,
+          0.02,
+        );
+      }
+    }
+
+    function setScene(scene) {
+      if (wetGain && audioCtx) {
+        wetGain.gain.setTargetAtTime(
+          scene === "resonance" ? 0.44 : 0.26,
+          audioCtx.currentTime,
+          0.25,
+        );
+      }
+    }
+
+    return {
+      unlock: ensureContext,
+      strikeMarimba,
+      playMalletActivation,
+      playMechanicalTick,
+      setEnabled,
+      setVolume,
+      setScene,
+    };
+  })();
 
   if (!backgroundContext || !transitionContext || !particleGlowContext) {
     throw new Error("Unable to create the canvas layers for the background.");
@@ -1069,6 +1445,111 @@
     });
   }
 
+  function getTopSlotIndex(disc) {
+    const rawSlot = Math.round(((-Math.PI / 2 - disc.rotation) / (Math.PI * 2)) * 12);
+    return ((rawSlot % 12) + 12) % 12;
+  }
+
+  function triggerMalletStrike(discIndex, pitchName, options = {}) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return;
+
+    const velocity = options.velocity ?? 0.78;
+    disc.malletStrikeTimer = 1;
+    disc.soundingTimer = 1;
+    disc.pulseTimer = Math.max(disc.pulseTimer, 0.5 + velocity * 0.45);
+    emitDiscRipple(discIndex, 0.45 + velocity * 0.55);
+    soundEngine.strikeMarimba(discIndex, pitchName, options);
+  }
+
+  function checkDiscSlotCrossings(discIndex) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc || gameMode !== "playing" || portalActivationStarted) return;
+
+    const slot = getTopSlotIndex(disc);
+    if (disc.lastSlotIndex === -1) {
+      disc.lastSlotIndex = slot;
+      return;
+    }
+    if (slot === disc.lastSlotIndex) return;
+
+    disc.lastSlotIndex = slot;
+    const nowMs = Date.now();
+    const speedNorm = Math.min(1, Math.abs(disc.velocity) / 4.2);
+
+    if (slot < pitchNames.length) {
+      if (nowMs - disc.lastNoteTime < 45) return;
+      disc.lastNoteTime = nowMs;
+      const crossedPitch = pitchNames[slot];
+      const centsVariation = (Math.random() - 0.5) * 4 + Math.max(-8, Math.min(8, disc.velocity * 1.8));
+      triggerMalletStrike(discIndex, crossedPitch, {
+        velocity: 0.42 + speedNorm * 0.48,
+        centsOffset: centsVariation,
+        withMalletClick: true,
+      });
+    } else if (nowMs - disc.lastTickTime >= 35) {
+      disc.lastTickTime = nowMs;
+      soundEngine.playMechanicalTick(discIndex, speedNorm);
+    }
+  }
+
+  function playPortalAwakeningChord() {
+    portalChordTimers.splice(0).forEach((id) => window.clearTimeout(id));
+    planisphereDiscs.forEach((disc, index) => {
+      const timerId = window.setTimeout(() => {
+        if (gameMode !== "playing" && gameMode !== "complete") return;
+        triggerMalletStrike(index, disc.pitch, {
+          velocity: 0.92,
+          centsOffset: 0,
+          harmonicShimmer: true,
+          withMalletClick: true,
+        });
+        pulseDiscCard(index);
+      }, index * 135);
+      portalChordTimers.push(timerId);
+    });
+  }
+
+  function drawDiscMallet(context, geometry, disc, discIndex, markerY, aligned, isSelected, shortSide) {
+    const strikePhase = disc.malletStrikeTimer > 0 ? Math.sin(disc.malletStrikeTimer * Math.PI) : 0;
+    const pivotX = geometry.centerX + shortSide * 0.036;
+    const pivotY = markerY - shortSide * 0.025;
+    const restAngle = -0.34;
+    const strikeAngle = 0.08;
+    const currentAngle = restAngle + (strikeAngle - restAngle) * strikePhase;
+    const armLength = shortSide * 0.036;
+
+    context.save();
+    context.translate(pivotX, pivotY);
+    context.rotate(currentAngle);
+
+    // Brass/rosewood mallet arm
+    context.strokeStyle = isSelected || strikePhase > 0.05 ? "#f5deb0" : "rgba(222, 193, 134, 0.72)";
+    context.lineWidth = Math.max(1.2, shortSide * 0.003);
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(-armLength, armLength * 0.56);
+    context.stroke();
+
+    // Pivot pin
+    context.fillStyle = "rgba(218, 184, 114, 0.85)";
+    context.beginPath();
+    context.arc(0, 0, Math.max(1.4, shortSide * 0.0035), 0, Math.PI * 2);
+    context.fill();
+
+    // Mallet head poised above the ring reticle
+    const headX = -armLength;
+    const headY = armLength * 0.56;
+    const headRadius = Math.max(2.6, shortSide * (0.0068 + strikePhase * 0.0022));
+    context.shadowColor = aligned ? "#8fffea" : disc.bright;
+    context.shadowBlur = shortSide * (0.012 + strikePhase * 0.032);
+    context.fillStyle = strikePhase > 0.2 ? "#fff8dc" : aligned ? "#baffec" : disc.bright;
+    context.beginPath();
+    context.arc(headX, headY, headRadius, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
   function emitDiscRipple(discIndex, strength = 1) {
     const disc = planisphereDiscs[discIndex];
     if (!disc) return;
@@ -1580,6 +2061,10 @@
       context.lineWidth = 0.85;
       context.strokeRect(-markerSize / 2, -markerSize / 2, markerSize, markerSize);
       context.restore();
+
+      if (gameMode === "playing") {
+        drawDiscMallet(context, geometry, disc, discIndex, markerY, aligned, isSelected, shortSide);
+      }
     });
 
     drawFeedbackEffects(context, geometry);
@@ -1775,6 +2260,7 @@
   }
 
   function resetDiscStates() {
+    portalChordTimers.splice(0).forEach((id) => window.clearTimeout(id));
     planisphereDiscs.forEach((disc, index) => {
       disc.rotation = startingDiscRotations[index];
       disc.velocity = 0;
@@ -1782,8 +2268,13 @@
       disc.holdDirection = 0;
       disc.pulseTimer = 0;
       disc.alignFlashTimer = 0;
+      disc.malletStrikeTimer = 0;
+      disc.soundingTimer = 0;
+      disc.lastNoteTime = 0;
+      disc.lastTickTime = 0;
       disc.mechanicalPhase = 0;
       disc.pitch = "C";
+      disc.lastSlotIndex = getTopSlotIndex(disc);
     });
     alignedDiscs = [false, false, false, false];
     previousAlignedDiscs = [false, false, false, false];
@@ -1805,6 +2296,7 @@
     transitionCurtain.setAttribute("aria-hidden", "true");
     if (currentScene !== "amphitheater") {
       currentScene = "amphitheater";
+      soundEngine.setScene("amphitheater");
       drawBackground();
     }
     showOverlay("main-menu");
@@ -1819,11 +2311,13 @@
       return;
     }
 
+    soundEngine.unlock();
     currentLevel = levelIndex;
     if (currentScene !== "amphitheater") {
       currentScene = "amphitheater";
       drawBackground();
     }
+    soundEngine.setScene("amphitheater");
     puzzleTracker.hidden = false;
     chamberObjective.hidden = true;
     resetDiscStates();
@@ -1834,7 +2328,7 @@
     gameMode = "playing";
     gameHud.hidden = false;
     setCrystalStability(0);
-    selectDisc(0);
+    selectDisc(0, { silent: true });
     updateLevelHud();
     hideOverlays();
     updatePuzzleState(0);
@@ -1843,6 +2337,7 @@
   }
 
   function startResonanceLevel(levelIndex) {
+    soundEngine.unlock();
     currentLevel = levelIndex;
     resetDiscStates();
     selectedDiscIndex = 0;
@@ -1855,11 +2350,12 @@
     chamberObjective.hidden = false;
     setCrystalStability(100);
     updateLevelHud();
-    selectDisc(0);
+    selectDisc(0, { silent: true });
     hideOverlays();
     updateDiscHud();
 
     if (currentScene === "resonance") {
+      soundEngine.setScene("resonance");
       gameMode = "playing";
       drawBackground();
       pauseButton.focus({ preventScroll: true });
@@ -1867,6 +2363,7 @@
     }
 
     transitionTargetScene = "resonance";
+    soundEngine.setScene("resonance");
     drawSceneLayer(transitionLayer, transitionContext, transitionTargetScene);
     sceneTransitionActive = true;
     sceneTransitionTimer = 0;
@@ -1959,6 +2456,7 @@
       card.classList.toggle("is-selected", isSelected);
       card.classList.toggle("is-aligned", isAligned);
       card.classList.toggle("is-rotating", isRotating);
+      card.classList.toggle("is-sounding", disc.soundingTimer > 0.05);
       if (selectBtn) selectBtn.setAttribute("aria-pressed", String(isSelected));
       if (pitchBadge) pitchBadge.textContent = disc.pitch;
 
@@ -1996,10 +2494,13 @@
 
     const disc = planisphereDiscs[selectedDiscIndex];
     disc.pitch = pitch;
-    disc.pulseTimer = 1;
     activePitch = pitch;
     syncPitchButtons();
-    emitDiscRipple(selectedDiscIndex, 0.85);
+    triggerMalletStrike(selectedDiscIndex, pitch, {
+      velocity: 0.86,
+      centsOffset: (Math.random() - 0.5) * 3,
+      withMalletClick: true,
+    });
     pulseDiscCard(selectedDiscIndex);
     if (gameMode === "playing") {
       if (currentLevel === 0) updatePuzzleState(0);
@@ -2007,7 +2508,7 @@
     }
   }
 
-  function selectDisc(index) {
+  function selectDisc(index, options = {}) {
     if (!planisphereDiscs[index]) {
       throw new Error(`Unknown planisphere disc: ${index}`);
     }
@@ -2023,6 +2524,14 @@
     if (changed) {
       planisphereDiscs[index].pulseTimer = Math.max(planisphereDiscs[index].pulseTimer, 0.5);
     }
+    if (!options.silent && gameMode === "playing") {
+      soundEngine.playMalletActivation(index, 0.65);
+      triggerMalletStrike(index, planisphereDiscs[index].pitch, {
+        velocity: 0.45,
+        centsOffset: 0,
+        withMalletClick: true,
+      });
+    }
     updateDiscHud();
   }
 
@@ -2030,18 +2539,23 @@
     const disc = planisphereDiscs[discIndex];
     if (!disc || gameMode !== "playing" || portalActivationStarted) return;
 
-    selectDisc(discIndex);
+    selectDisc(discIndex, { silent: true });
     const delta = direction * stepAngle;
     if (!motionEnabled) {
       disc.rotation += delta;
       disc.targetRotation = null;
       disc.velocity = 0;
+      checkDiscSlotCrossings(discIndex);
     } else {
       const baseAngle = disc.targetRotation !== null ? disc.targetRotation : disc.rotation;
       disc.targetRotation = baseAngle + delta;
     }
-    disc.pulseTimer = Math.max(disc.pulseTimer, 0.7);
-    emitDiscRipple(discIndex, 0.55);
+    soundEngine.playMechanicalTick(discIndex, 0.6);
+    triggerMalletStrike(discIndex, disc.pitch, {
+      velocity: 0.62,
+      centsOffset: direction * 4,
+      withMalletClick: true,
+    });
     if (currentLevel === 0) updatePuzzleState(0);
     updateDiscHud();
   }
@@ -2060,6 +2574,12 @@
       if (nowAligned && !previousAlignedDiscs[index]) {
         emitAlignBurst(index);
         pulseDiscCard(index);
+        triggerMalletStrike(index, disc.pitch, {
+          velocity: 0.94,
+          centsOffset: 0,
+          harmonicShimmer: true,
+          withMalletClick: true,
+        });
       }
       previousAlignedDiscs[index] = nowAligned;
       alignedDiscs[index] = nowAligned;
@@ -2103,6 +2623,7 @@
         disc.holdDirection = 0;
       });
       puzzleMessage.textContent = "Harmony found. The portal is awakening...";
+      playPortalAwakeningChord();
       updateDiscHud();
       return;
     }
@@ -2116,12 +2637,26 @@
     }
   }
 
+  function syncSoundControls() {
+    if (soundToggleButton) {
+      soundToggleButton.setAttribute("aria-pressed", String(soundEnabled));
+      soundToggleButton.setAttribute(
+        "aria-label",
+        soundEnabled ? "Mute marimba sound" : "Unmute marimba sound",
+      );
+    }
+    if (soundToggle) soundToggle.checked = soundEnabled;
+    if (volumeSlider) volumeSlider.value = String(Math.round(masterVolume * 100));
+    if (volumeValue) volumeValue.textContent = `${Math.round(masterVolume * 100)}%`;
+  }
+
   function initializeGameUi() {
     gameHud.hidden = true;
     puzzleTracker.hidden = false;
     chamberObjective.hidden = true;
     motionToggle.checked = motionEnabled;
     document.body.classList.toggle("motion-disabled", !motionEnabled);
+    syncSoundControls();
     setCrystalStability(100);
     updateLevelHud();
 
@@ -2208,6 +2743,30 @@
     });
 
     document.getElementById("pause-button").addEventListener("click", pauseGame);
+    if (soundToggleButton) {
+      soundToggleButton.addEventListener("click", () => {
+        soundEngine.unlock();
+        soundEngine.setEnabled(!soundEnabled);
+        syncSoundControls();
+        if (soundEnabled && gameMode === "playing") {
+          soundEngine.playMalletActivation(selectedDiscIndex, 0.7);
+        }
+      });
+    }
+    if (soundToggle) {
+      soundToggle.addEventListener("change", () => {
+        soundEngine.unlock();
+        soundEngine.setEnabled(soundToggle.checked);
+        syncSoundControls();
+      });
+    }
+    if (volumeSlider) {
+      volumeSlider.addEventListener("input", () => {
+        soundEngine.unlock();
+        soundEngine.setVolume(Number(volumeSlider.value) / 100);
+        syncSoundControls();
+      });
+    }
     document.getElementById("resume-button").addEventListener("click", resumeGame);
     document.getElementById("restart-button").addEventListener("click", restartGame);
     document.getElementById("return-menu-button").addEventListener("click", showMainMenu);
@@ -2323,6 +2882,8 @@
     planisphereDiscs.forEach((disc, index) => {
       disc.pulseTimer = Math.max(0, disc.pulseTimer - deltaTime * 2.4);
       disc.alignFlashTimer = Math.max(0, disc.alignFlashTimer - deltaTime * 1.35);
+      disc.malletStrikeTimer = Math.max(0, disc.malletStrikeTimer - deltaTime * 5.2);
+      disc.soundingTimer = Math.max(0, disc.soundingTimer - deltaTime * 2.6);
 
       if (index === activeDiscIndex || portalActivationStarted) return;
 
@@ -2362,6 +2923,7 @@
 
       disc.mechanicalPhase += Math.abs(disc.velocity) * deltaTime;
       disc.rotation %= Math.PI * 2;
+      checkDiscSlotCrossings(index);
     });
 
     if (currentLevel === 0) updatePuzzleState(deltaTime);
@@ -2448,6 +3010,7 @@
     const discIndex = findDiscAt(event.clientX - bounds.left, event.clientY - bounds.top);
     if (discIndex === -1) return;
 
+    soundEngine.unlock();
     selectDisc(discIndex);
     activeDiscIndex = discIndex;
     hoveredDiscIndex = discIndex;
@@ -2473,6 +3036,7 @@
       disc.velocity = Math.max(-5, Math.min(5, angleDelta / elapsed));
       lastPointerAngle = angle;
       lastPointerTime = event.timeStamp;
+      checkDiscSlotCrossings(activeDiscIndex);
       if (gameMode === "playing" && currentLevel === 0) updatePuzzleState(0);
       updateDiscHud();
       return;

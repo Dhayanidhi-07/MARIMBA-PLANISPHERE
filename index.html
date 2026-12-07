@@ -61,9 +61,26 @@
             </div>
           </div>
 
-          <button class="pause-button" id="pause-button" type="button" aria-label="Pause game">
-            <span aria-hidden="true">Ⅱ</span>
-          </button>
+          <div class="hud-actions">
+            <button
+              class="sound-toggle-button"
+              id="sound-toggle-button"
+              type="button"
+              aria-pressed="true"
+              aria-label="Mute marimba sound"
+              title="Toggle sound"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9.5v5h3.8l4.7 4V5.5l-4.7 4H4z" fill="currentColor" />
+                <path class="sound-wave-1" d="M16 8.8a4.5 4.5 0 0 1 0 6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                <path class="sound-wave-2" d="M18.6 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                <path class="sound-mute-slash" d="M16 9l5 6m0-6l-5 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button class="pause-button" id="pause-button" type="button" aria-label="Pause game">
+              <span aria-hidden="true">Ⅱ</span>
+            </button>
+          </div>
 
           <div class="control-deck" aria-label="Planisphere disc and pitch controls">
             <div class="disc-controls" id="disc-controls" role="group" aria-label="Four-disc rotation controls">
@@ -220,7 +237,18 @@
               <span><strong>Ambient motion</strong><small>Animate the celestial rings and lights</small></span>
               <input id="motion-toggle" type="checkbox" checked>
             </label>
-            <p class="panel-note">Sound is not enabled in this preview.</p>
+            <label class="setting-row" for="sound-toggle">
+              <span><strong>Marimba sound engine</strong><small>Synthesize tones, mallet strikes, and resonance</small></span>
+              <input id="sound-toggle" type="checkbox" checked>
+            </label>
+            <label class="setting-row setting-range-row" for="volume-slider">
+              <span><strong>Master volume</strong><small>Adjust marimba and amphitheater resonance</small></span>
+              <span class="volume-control">
+                <input id="volume-slider" type="range" min="0" max="100" value="80">
+                <output id="volume-value" for="volume-slider">80%</output>
+              </span>
+            </label>
+            <p class="panel-note">Each ring sings in its own marimba register when turned or struck.</p>
           </div>
         </section>
 

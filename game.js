@@ -329,6 +329,14 @@
   };
   let gravityMode = "NORMAL"; // NORMAL | LOW | REVERSE
   let gravityCrystals = [];
+  const celestialCore = {
+    active: false,
+    x: 0.50,
+    y: 0.28,
+    stability: 0,
+    restored: false,
+    stations: [],
+  };
   const ancientTelescope = {
     active: false,
     interacting: false,
@@ -495,6 +503,17 @@
           { x: 0.28, y: 0.62, type: "LOW", color: "#f5cf73", active: false },
           { x: 0.52, y: 0.50, type: "REVERSE", color: "#8ce0d6", active: false },
           { x: 0.72, y: 0.38, type: "STABILIZE", color: "#c8b4ff", active: false },
+        ]
+      : [];
+
+    celestialCore.active = currentLevelIdx === 2;
+    celestialCore.stability = 0;
+    celestialCore.restored = false;
+    celestialCore.stations = currentLevelIdx === 2
+      ? [
+          { id: "solar", name: "Solar Station", x: 0.22, y: 0.72, color: "#f5cf73", progress: 0, restored: false },
+          { id: "lunar", name: "Lunar Station", x: 0.50, y: 0.60, color: "#8ce0d6", progress: 0, restored: false },
+          { id: "astral", name: "Astral Station", x: 0.78, y: 0.72, color: "#c8b4ff", progress: 0, restored: false },
         ]
       : [];
 
@@ -1328,6 +1347,54 @@
       }
     }
 
+    // Broken Celestial Core & 3 Energy Channels (Level 3)
+    if (celestialCore.active) {
+      const cxCore = celestialCore.x * viewW;
+      const cyCore = celestialCore.y * viewH;
+      celestialCore.stations.forEach((st) => {
+        const sx = st.x * viewW;
+        const sy = st.y * viewH;
+        ctx.save();
+        if (st.restored) {
+          ctx.strokeStyle = st.color;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(cxCore, cyCore);
+          ctx.stroke();
+        }
+        ctx.fillStyle = st.restored ? st.color : "rgba(24, 34, 62, 0.85)";
+        ctx.strokeStyle = st.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (!st.restored && Math.hypot(player.x - st.x, player.y - st.y) < 0.08) {
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`PRESS E · ${st.name.toUpperCase()} (${st.progress}/3)`, sx, sy + 26);
+        }
+        ctx.restore();
+      });
+
+      // Central Core Orb
+      ctx.save();
+      ctx.fillStyle = celestialCore.restored ? "#9effd8" : "rgba(200, 180, 255, 0.55)";
+      ctx.strokeStyle = celestialCore.restored ? "#f5cf73" : "#ff6b81";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cxCore, cyCore, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#edf3ff";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`CORE ${celestialCore.stability}%`, cxCore, cyCore + 34);
+      ctx.restore();
+    }
+
     // Gravity Crystals Rendering (Level 3)
     gravityCrystals.forEach((gc) => {
       const gx = gc.x * viewW;
@@ -1572,6 +1639,28 @@
       ancientTelescope.selectedRing = (ancientTelescope.selectedRing + 1) % 3;
     }
     if (e.code === "KeyE" && gameMode === "playing") {
+      const nearStation = celestialCore.stations.find(
+        (st) => !st.restored && Math.hypot(player.x - st.x, player.y - st.y) < 0.08,
+      );
+      if (nearStation) {
+        nearStation.progress += 1;
+        soundEngine.playMarimba("E", 5, 0.25);
+        emitBurst(nearStation.x, nearStation.y, nearStation.color);
+        if (nearStation.progress >= 3) {
+          nearStation.restored = true;
+          const restoredCount = celestialCore.stations.filter((s) => s.restored).length;
+          celestialCore.stability = restoredCount === 3 ? 100 : restoredCount * 33;
+          score += 200;
+          showToast(`✦ ${nearStation.name} Restored! Core: ${celestialCore.stability}%`);
+          if (restoredCount === 3) {
+            celestialCore.restored = true;
+            soundEngine.playPortalChime();
+            hudObjectiveText.textContent = "ENTER THE CELESTIAL GATEWAY.";
+            showToast("✦ THE CELESTIAL CORE IS RESTORED!");
+          }
+        }
+        return;
+      }
       const nearCrystal = gravityCrystals.find((gc) => Math.hypot(player.x - gc.x, player.y - gc.y) < 0.08);
       if (nearCrystal) {
         nearCrystal.active = true;

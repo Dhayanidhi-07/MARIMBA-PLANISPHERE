@@ -1,461 +1,110 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101522">
-    <title>Marimba Planisphere</title>
-    <link rel="stylesheet" href="style.css">
-    <script src="game.js" defer></script>
-  </head>
-  <body>
-    <main class="game-shell">
-      <canvas
-        id="game-canvas"
-        aria-label="Marimba Planisphere. Drag any of the four glowing rings or use the disc controls to rotate the musical discs."
-      >
-        Your browser does not support the HTML canvas.
-      </canvas>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MARIMBA PLANISPHERE — Celestial Adventure</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <canvas id="game-canvas" aria-label="Marimba Planisphere Adventure World"></canvas>
 
-      <div class="game-ui">
-        <section class="game-hud" id="game-hud" aria-label="Gameplay status" hidden>
-          <div class="hud-status">
-            <div class="level-readout">
-              <span class="eyebrow">CURRENT CHAMBER</span>
-              <strong id="hud-level-name">The First Resonance</strong>
-              <span class="level-number" id="hud-level-number">LEVEL I</span>
-            </div>
-            <div class="stability-readout">
-              <div class="stability-heading">
-                <span>CRYSTAL STABILITY</span>
-                <output id="stability-value">100%</output>
-              </div>
-              <div
-                class="stability-meter"
-                id="stability-meter"
-                role="meter"
-                aria-label="Crystal stability"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow="100"
-              >
-                <span id="stability-fill"></span>
-              </div>
-            </div>
-            <div class="hazard-status" id="hazard-status">
-              <div class="hazard-heading">
-                <span>ACOUSTIC DAMPENERS</span>
-                <output id="hazard-state-label">CLEAR</output>
-              </div>
-              <div class="hazard-meter" aria-hidden="true">
-                <span id="hazard-meter-fill"></span>
-              </div>
-            </div>
-            <div class="constellation-tracker" id="puzzle-tracker">
-              <div class="tracker-heading">
-                <span>FIRST CONSTELLATION</span>
-                <output id="alignment-count">0 / 4</output>
-              </div>
-              <div class="tracker-notes" aria-label="Required pitches: outer C, orbit E, inner G, core B">
-                <button type="button" data-constellation-step="0" aria-pressed="true"><small>OUTER</small><strong>C</strong></button>
-                <button type="button" data-constellation-step="1" aria-pressed="false"><small>ORBIT</small><strong>E</strong></button>
-                <button type="button" data-constellation-step="2" aria-pressed="false"><small>INNER</small><strong>G</strong></button>
-                <button type="button" data-constellation-step="3" aria-pressed="false"><small>CORE</small><strong>B</strong></button>
-              </div>
-              <p id="puzzle-message" role="status" aria-live="polite">Tune each ring, then align its star.</p>
-            </div>
-            <div class="sequence-tracker" id="sequence-tracker" hidden>
-              <div class="tracker-heading">
-                <span id="sequence-phrase-title">PHRASE I · LUNAR TRIAD</span>
-                <output id="sequence-progress-count">0 / 3</output>
-              </div>
-              <div class="sequence-round-bar">
-                <span id="sequence-round-label">CHALLENGE 1 OF 3</span>
-                <div class="sequence-progress-meter" aria-hidden="true">
-                  <span id="sequence-progress-fill"></span>
-                </div>
-              </div>
-              <div class="sequence-notes" id="sequence-notes" aria-label="Musical sequence notes"></div>
-              <div class="sequence-actions">
-                <button class="sequence-btn" id="replay-sequence-button" type="button">▶ LISTEN</button>
-                <button class="sequence-btn" id="hint-sequence-button" type="button">✦ HINT</button>
-              </div>
-              <p id="sequence-message" role="status" aria-live="polite">Listen to the lunar harmonics, then reproduce the sequence.</p>
-            </div>
-            <div class="chamber-objective" id="chamber-objective" hidden>
-              <span>FREE RESONANCE CHAMBER</span>
-              <p>Turn the rings, strike notes freely, and watch the crystal waves answer.</p>
-              <button class="sequence-btn" id="start-sequence-button" type="button">✦ START SEQUENCE CHALLENGE</button>
-            </div>
-          </div>
-
-          <div class="hud-actions">
-            <button
-              class="sound-toggle-button"
-              id="sound-toggle-button"
-              type="button"
-              aria-pressed="true"
-              aria-label="Mute marimba sound"
-              title="Toggle sound"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 9.5v5h3.8l4.7 4V5.5l-4.7 4H4z" fill="currentColor" />
-                <path class="sound-wave-1" d="M16 8.8a4.5 4.5 0 0 1 0 6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                <path class="sound-wave-2" d="M18.6 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                <path class="sound-mute-slash" d="M16 9l5 6m0-6l-5 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
-              </svg>
-            </button>
-            <button class="pause-button" id="pause-button" type="button" aria-label="Pause game">
-              <span aria-hidden="true">Ⅱ</span>
-            </button>
-          </div>
-
-          <section class="balance-console" id="balance-console" aria-label="Crystal beam balancing controls" hidden>
-            <div class="balance-header">
-              <span class="eyebrow">CRYSTAL EQUILIBRIUM</span>
-              <output class="balance-state-badge" id="balance-state-badge">BALANCING</output>
-            </div>
-            <div class="balance-readout-row">
-              <span id="beam-tilt-readout">TILT 0.0°</span>
-              <span id="crystal-offset-readout">POS +0.36</span>
-            </div>
-            <div class="balance-track" id="balance-track" aria-hidden="true">
-              <span class="balance-zone"></span>
-              <span class="balance-counterweight-pip" id="balance-counterweight-pip"></span>
-              <span class="balance-crystal-pip" id="balance-crystal-pip"></span>
-            </div>
-            <div class="stabilize-hold-meter" aria-label="Crystal stabilization lock progress">
-              <span id="stabilize-hold-fill"></span>
-            </div>
-            <div class="balance-buttons">
-              <button class="balance-btn" id="tilt-left-button" type="button" aria-label="Tilt beam left">◄ TILT</button>
-              <button class="balance-btn" id="balance-center-button" type="button" aria-label="Center counterweight">⚖ TRIM</button>
-              <button class="balance-btn" id="tilt-right-button" type="button" aria-label="Tilt beam right">TILT ►</button>
-            </div>
-            <label class="counterweight-control" for="counterweight-slider">
-              <span>WEIGHT TRIM</span>
-              <input id="counterweight-slider" type="range" min="-100" max="100" value="0" aria-label="Counterweight distribution trim">
-            </label>
-            <div class="second-portal-gate" id="second-portal-gate">
-              <span class="gate-pill" id="gate-sequences-pill">SEQ 0/3</span>
-              <span class="gate-pill" id="gate-crystal-pill">BEAM ···</span>
-            </div>
-          </section>
-
-          <div class="control-deck" aria-label="Planisphere disc and pitch controls">
-            <div class="disc-controls" id="disc-controls" role="group" aria-label="Four-disc rotation controls">
-              <div class="disc-control-card is-selected" data-disc-card="0" style="--disc-accent: #f5cf73; --disc-glow: rgba(245, 207, 115, 0.45);">
-                <div class="disc-card-header">
-                  <button class="disc-select-button" type="button" data-select-disc="0" aria-pressed="true">
-                    <span class="disc-swatch" aria-hidden="true"></span>
-                    <span class="disc-title"><small>I</small>OUTER</span>
-                  </button>
-                  <span class="disc-hazard-pill" data-disc-hazard="0" hidden aria-hidden="true">⚠</span>
-                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="0" data-disc-pitch="0" aria-label="Strike Outer disc note" title="Strike current note">C</button>
-                </div>
-                <div class="disc-rotate-row">
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="0" data-dir="-1" aria-label="Rotate Outer disc counter-clockwise">↺</button>
-                  <div class="disc-dial-readout">
-                    <span class="disc-angle" data-disc-angle="0">000°</span>
-                    <span class="disc-tune-cue" data-disc-cue="0">✦</span>
-                  </div>
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="0" data-dir="1" aria-label="Rotate Outer disc clockwise">↻</button>
-                </div>
-              </div>
-
-              <div class="disc-control-card" data-disc-card="1" style="--disc-accent: #8ce0d6; --disc-glow: rgba(140, 224, 214, 0.45);">
-                <div class="disc-card-header">
-                  <button class="disc-select-button" type="button" data-select-disc="1" aria-pressed="false">
-                    <span class="disc-swatch" aria-hidden="true"></span>
-                    <span class="disc-title"><small>II</small>ORBIT</span>
-                  </button>
-                  <span class="disc-hazard-pill" data-disc-hazard="1" hidden aria-hidden="true">⚠</span>
-                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="1" data-disc-pitch="1" aria-label="Strike Orbit disc note" title="Strike current note">C</button>
-                </div>
-                <div class="disc-rotate-row">
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="1" data-dir="-1" aria-label="Rotate Orbit disc counter-clockwise">↺</button>
-                  <div class="disc-dial-readout">
-                    <span class="disc-angle" data-disc-angle="1">000°</span>
-                    <span class="disc-tune-cue" data-disc-cue="1">✦</span>
-                  </div>
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="1" data-dir="1" aria-label="Rotate Orbit disc clockwise">↻</button>
-                </div>
-              </div>
-
-              <div class="disc-control-card" data-disc-card="2" style="--disc-accent: #e5b35e; --disc-glow: rgba(229, 179, 94, 0.45);">
-                <div class="disc-card-header">
-                  <button class="disc-select-button" type="button" data-select-disc="2" aria-pressed="false">
-                    <span class="disc-swatch" aria-hidden="true"></span>
-                    <span class="disc-title"><small>III</small>INNER</span>
-                  </button>
-                  <span class="disc-hazard-pill" data-disc-hazard="2" hidden aria-hidden="true">⚠</span>
-                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="2" data-disc-pitch="2" aria-label="Strike Inner disc note" title="Strike current note">C</button>
-                </div>
-                <div class="disc-rotate-row">
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="2" data-dir="-1" aria-label="Rotate Inner disc counter-clockwise">↺</button>
-                  <div class="disc-dial-readout">
-                    <span class="disc-angle" data-disc-angle="2">000°</span>
-                    <span class="disc-tune-cue" data-disc-cue="2">✦</span>
-                  </div>
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="2" data-dir="1" aria-label="Rotate Inner disc clockwise">↻</button>
-                </div>
-              </div>
-
-              <div class="disc-control-card" data-disc-card="3" style="--disc-accent: #c8b4ff; --disc-glow: rgba(200, 180, 255, 0.45);">
-                <div class="disc-card-header">
-                  <button class="disc-select-button" type="button" data-select-disc="3" aria-pressed="false">
-                    <span class="disc-swatch" aria-hidden="true"></span>
-                    <span class="disc-title"><small>IV</small>CORE</span>
-                  </button>
-                  <span class="disc-hazard-pill" data-disc-hazard="3" hidden aria-hidden="true">⚠</span>
-                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="3" data-disc-pitch="3" aria-label="Strike Core disc note" title="Strike current note">C</button>
-                </div>
-                <div class="disc-rotate-row">
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="3" data-dir="-1" aria-label="Rotate Core disc counter-clockwise">↺</button>
-                  <div class="disc-dial-readout">
-                    <span class="disc-angle" data-disc-angle="3">000°</span>
-                    <span class="disc-tune-cue" data-disc-cue="3">✦</span>
-                  </div>
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="3" data-dir="1" aria-label="Rotate Core disc clockwise">↻</button>
-                </div>
-              </div>
-
-              <div class="disc-control-card" data-disc-card="4" style="--disc-accent: #ff9ec7; --disc-glow: rgba(255, 158, 199, 0.45);">
-                <div class="disc-card-header">
-                  <button class="disc-select-button" type="button" data-select-disc="4" aria-pressed="false">
-                    <span class="disc-swatch" aria-hidden="true"></span>
-                    <span class="disc-title"><small>V</small>APEX</span>
-                  </button>
-                  <span class="disc-hazard-pill" data-disc-hazard="4" hidden aria-hidden="true">⚠</span>
-                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="4" data-disc-pitch="4" aria-label="Strike Apex disc note" title="Strike current note">C</button>
-                </div>
-                <div class="disc-rotate-row">
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="4" data-dir="-1" aria-label="Rotate Apex disc counter-clockwise">↺</button>
-                  <div class="disc-dial-readout">
-                    <span class="disc-angle" data-disc-angle="4">000°</span>
-                    <span class="disc-tune-cue" data-disc-cue="4">✦</span>
-                  </div>
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="4" data-dir="1" aria-label="Rotate Apex disc clockwise">↻</button>
-                </div>
-              </div>
-
-              <div class="disc-control-card" data-disc-card="5" style="--disc-accent: #9effd8; --disc-glow: rgba(158, 255, 216, 0.45);">
-                <div class="disc-card-header">
-                  <button class="disc-select-button" type="button" data-select-disc="5" aria-pressed="false">
-                    <span class="disc-swatch" aria-hidden="true"></span>
-                    <span class="disc-title"><small>VI</small>ZENITH</span>
-                  </button>
-                  <span class="disc-hazard-pill" data-disc-hazard="5" hidden aria-hidden="true">⚠</span>
-                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="5" data-disc-pitch="5" aria-label="Strike Zenith disc note" title="Strike current note">C</button>
-                </div>
-                <div class="disc-rotate-row">
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="5" data-dir="-1" aria-label="Rotate Zenith disc counter-clockwise">↺</button>
-                  <div class="disc-dial-readout">
-                    <span class="disc-angle" data-disc-angle="5">000°</span>
-                    <span class="disc-tune-cue" data-disc-cue="5">✦</span>
-                  </div>
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="5" data-dir="1" aria-label="Rotate Zenith disc clockwise">↻</button>
-                </div>
-              </div>
-
-              <div class="disc-control-card" data-disc-card="6" style="--disc-accent: #ffe08c; --disc-glow: rgba(255, 224, 140, 0.45);">
-                <div class="disc-card-header">
-                  <button class="disc-select-button" type="button" data-select-disc="6" aria-pressed="false">
-                    <span class="disc-swatch" aria-hidden="true"></span>
-                    <span class="disc-title"><small>VII</small>ETHER</span>
-                  </button>
-                  <span class="disc-hazard-pill" data-disc-hazard="6" hidden aria-hidden="true">⚠</span>
-                  <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="6" data-disc-pitch="6" aria-label="Strike Ether disc note" title="Strike current note">C</button>
-                </div>
-                <div class="disc-rotate-row">
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="6" data-dir="-1" aria-label="Rotate Ether disc counter-clockwise">↺</button>
-                  <div class="disc-dial-readout">
-                    <span class="disc-angle" data-disc-angle="6">000°</span>
-                    <span class="disc-tune-cue" data-disc-cue="6">✦</span>
-                  </div>
-                  <button class="disc-rotate-btn" type="button" data-rotate-disc="6" data-dir="1" aria-label="Rotate Ether disc clockwise">↻</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="pitch-dock">
-              <span class="pitch-caption" id="pitch-caption">PITCH FOR DISC I · OUTER</span>
-              <div class="pitch-indicators" role="group" aria-label="Choose a musical pitch">
-                <button type="button" data-pitch="C" aria-pressed="true">C</button>
-                <button type="button" data-pitch="D" aria-pressed="false">D</button>
-                <button type="button" data-pitch="E" aria-pressed="false">E</button>
-                <button type="button" data-pitch="F" aria-pressed="false">F</button>
-                <button type="button" data-pitch="G" aria-pressed="false">G</button>
-                <button type="button" data-pitch="A" aria-pressed="false">A</button>
-                <button type="button" data-pitch="B" aria-pressed="false">B</button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <div class="scene-transition" id="scene-transition" aria-hidden="true">
-          <div>
-            <span>THE PORTAL THRESHOLD</span>
-            <strong>THE RESONANCE CHAMBER</strong>
-          </div>
-        </div>
-
-        <section class="overlay-screen menu-screen" id="main-menu" aria-labelledby="game-title">
-          <div class="menu-panel">
-            <span class="title-mark" aria-hidden="true">✦</span>
-            <p class="eyebrow">THE FORGOTTEN AMPHITHEATER</p>
-            <h1 id="game-title">MARIMBA <span>PLANISPHERE</span></h1>
-            <p class="menu-description">Awaken the ancient instrument. Set the stars in motion.</p>
-            <nav class="main-navigation" aria-label="Main menu">
-              <button class="menu-button primary-button" id="play-button" type="button">
-                <span>PLAY</span><span class="button-detail">Begin your journey</span>
-              </button>
-              <button class="menu-button" data-open-screen="level-select" type="button">
-                <span>LEVEL SELECT</span><span class="button-arrow" aria-hidden="true">›</span>
-              </button>
-              <button class="menu-button" data-open-screen="settings-screen" type="button">
-                <span>SETTINGS</span><span class="button-arrow" aria-hidden="true">›</span>
-              </button>
-              <button class="menu-button" data-open-screen="how-to-screen" type="button">
-                <span>HOW TO PLAY</span><span class="button-arrow" aria-hidden="true">›</span>
-              </button>
-            </nav>
-            <p class="menu-footnote">A quiet cosmos. An instrument waiting to be heard.</p>
-          </div>
-        </section>
-
-        <section
-          class="overlay-screen"
-          id="level-select"
-          aria-labelledby="level-select-title"
-          aria-modal="true"
-          role="dialog"
-          hidden
-        >
-          <div class="menu-panel sub-panel">
-            <button class="back-button" data-back-menu type="button" aria-label="Back to main menu">←</button>
-            <p class="eyebrow">CHOOSE YOUR DESTINATION</p>
-            <h2 id="level-select-title">Select a chamber</h2>
-            <div class="level-options">
-              <button class="level-option" data-level="0" type="button">
-                <span class="level-number">LEVEL I</span><strong>The First Resonance</strong><span>Enter the amphitheater</span>
-              </button>
-              <button class="level-option" data-level="1" type="button">
-                <span class="level-number">LEVEL II</span><strong>The Silver Orbit</strong><span>Follow the lunar harmonics</span>
-              </button>
-              <button class="level-option" data-level="2" type="button">
-                <span class="level-number">LEVEL III</span><strong>The Sunken Scale</strong><span>Descend into the ancient song</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <section
-          class="overlay-screen"
-          id="settings-screen"
-          aria-labelledby="settings-title"
-          aria-modal="true"
-          role="dialog"
-          hidden
-        >
-          <div class="menu-panel sub-panel">
-            <button class="back-button" data-back-menu type="button" aria-label="Back to main menu">←</button>
-            <p class="eyebrow">TUNE YOUR EXPERIENCE</p>
-            <h2 id="settings-title">Settings</h2>
-            <label class="setting-row" for="motion-toggle">
-              <span><strong>Ambient motion</strong><small>Animate the celestial rings and lights</small></span>
-              <input id="motion-toggle" type="checkbox" checked>
-            </label>
-            <label class="setting-row" for="sound-toggle">
-              <span><strong>Marimba sound engine</strong><small>Synthesize tones, mallet strikes, and resonance</small></span>
-              <input id="sound-toggle" type="checkbox" checked>
-            </label>
-            <label class="setting-row setting-range-row" for="volume-slider">
-              <span><strong>Master volume</strong><small>Adjust marimba and amphitheater resonance</small></span>
-              <span class="volume-control">
-                <input id="volume-slider" type="range" min="0" max="100" value="80">
-                <output id="volume-value" for="volume-slider">80%</output>
-              </span>
-            </label>
-            <p class="panel-note">Each ring sings in its own marimba register when turned or struck.</p>
-          </div>
-        </section>
-
-        <section
-          class="overlay-screen"
-          id="how-to-screen"
-          aria-labelledby="how-to-title"
-          aria-modal="true"
-          role="dialog"
-          hidden
-        >
-          <div class="menu-panel sub-panel">
-            <button class="back-button" data-back-menu type="button" aria-label="Back to main menu">←</button>
-            <p class="eyebrow">A MOMENT TO LEARN</p>
-            <h2 id="how-to-title">How to play</h2>
-            <ol class="instruction-list">
-              <li><span>01</span><p>Drag any of the four rings directly, or use its individual ↺ / ↻ controls to rotate.</p></li>
-              <li><span>02</span><p>Tune Outer (C), Orbit (E), Inner (G), and Core (B) using the pitch dock, or click a ring's note badge to strike it.</p></li>
-              <li><span>03</span><p>Align each ring's glowing pitch indicator with the diamond star at the top in Level I.</p></li>
-              <li><span>04</span><p>In Chambers II &amp; III, listen to each harmonic sequence, select the matching disc, and reproduce the notes in order.</p></li>
-              <li><span>05</span><p>Watch for moving acoustic dampeners: time strikes and alignments between their amber warnings and active silence sweeps.</p></li>
-              <li><span>06</span><p>In Chambers II &amp; III, balance the tilting crystal beam (Q/E or Tilt controls) and complete all sequences to open the Second Portal.</p></li>
-              <li><span>07</span><p>Press 1–4 to select a disc, Space to strike its note, ←/→ to rotate, and ↑/↓ to change pitch.</p></li>
-            </ol>
-          </div>
-        </section>
-
-        <section
-          class="overlay-screen"
-          id="pause-screen"
-          aria-labelledby="pause-title"
-          aria-modal="true"
-          role="dialog"
-          hidden
-        >
-          <div class="menu-panel sub-panel compact-panel">
-            <p class="eyebrow">THE STARS CAN WAIT</p>
-            <h2 id="pause-title">Paused</h2>
-            <button class="menu-button primary-button" id="resume-button" type="button">
-              <span>RESUME</span>
-            </button>
-            <button class="menu-button" id="restart-button" type="button">
-              <span>RESTART CHAMBER</span><span class="button-arrow" aria-hidden="true">›</span>
-            </button>
-            <button class="menu-button" id="return-menu-button" type="button">
-              <span>MAIN MENU</span><span class="button-arrow" aria-hidden="true">›</span>
-            </button>
-          </div>
-        </section>
-
-        <section
-          class="overlay-screen"
-          id="completion-screen"
-          aria-labelledby="completion-title"
-          aria-modal="true"
-          role="dialog"
-          hidden
-        >
-          <div class="menu-panel sub-panel compact-panel completion-panel">
-            <span class="title-mark" aria-hidden="true">✦</span>
-            <p class="eyebrow" id="completion-eyebrow">CONSTELLATION ALIGNED</p>
-            <h2 id="completion-title">The portal awakens</h2>
-            <p class="completion-copy" id="completion-copy">The first celestial passage opens. The amphitheater remembers its song.</p>
-            <button class="menu-button primary-button" id="replay-button" type="button">
-              <span>PLAY AGAIN</span>
-            </button>
-            <button class="menu-button" id="enter-chamber-button" type="button">
-              <span id="enter-chamber-label">ENTER RESONANCE CHAMBER</span><span class="button-arrow" aria-hidden="true">›</span>
-            </button>
-            <button class="menu-button" id="free-resonance-button" type="button" hidden>
-              <span>FREE RESONANCE PLAY</span><span class="button-arrow" aria-hidden="true">›</span>
-            </button>
-            <button class="menu-button" id="complete-menu-button" type="button">
-              <span>MAIN MENU</span><span class="button-arrow" aria-hidden="true">›</span>
-            </button>
-          </div>
-        </section>
+    <!-- Minimal Top-Left Objective & Stability Panel -->
+    <aside id="objective-panel" class="hud-panel" hidden>
+      <div class="hud-level-row">
+        <span id="hud-level-badge" class="level-badge">LEVEL 1</span>
+        <span id="hud-level-name" class="level-name">Forgotten Amphitheater</span>
       </div>
-    </main>
-  </body>
+      <p id="hud-objective-text" class="objective-text">Align the marimba mechanisms and stabilize the crystal.</p>
+      <div class="hud-progress-row">
+        <span id="hud-puzzle-pill" class="status-pill">PUZZLE 0/3</span>
+        <span id="hud-crystal-pill" class="status-pill">CRYSTAL 100%</span>
+        <span id="hud-score-pill" class="status-pill">SCORE 0</span>
+      </div>
+    </aside>
+
+    <!-- Top-Right Pause & Sound Controls -->
+    <div id="top-right-controls" class="top-right-controls" hidden>
+      <button id="sound-toggle-button" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
+      <button id="pause-button" class="icon-btn" type="button" aria-label="Pause Game" title="Pause (Esc)">⏸</button>
+    </div>
+
+    <!-- Contextual Musical Interaction Panel (appears near a mechanism) -->
+    <section id="context-interact-panel" class="context-panel" hidden aria-live="polite">
+      <div class="context-header">
+        <span id="context-mech-name" class="context-title">Marimba Mechanism I</span>
+        <span id="context-mech-pitch" class="context-pitch">C</span>
+      </div>
+      <div class="context-controls">
+        <button id="ctx-rotate-left" class="ctx-btn" type="button" title="Rotate Left">↺</button>
+        <button id="ctx-strike-btn" class="ctx-btn ctx-strike" type="button" title="Strike Note (E)">♪ STRIKE [E]</button>
+        <button id="ctx-rotate-right" class="ctx-btn" type="button" title="Rotate Right">↻</button>
+      </div>
+      <div class="context-beam-row">
+        <span>BEAM TILT</span>
+        <button id="ctx-tilt-left" class="ctx-mini-btn" type="button">◀</button>
+        <button id="ctx-tilt-right" class="ctx-mini-btn" type="button">▶</button>
+      </div>
+    </section>
+
+    <!-- Bottom-Left Mobile Virtual Joystick -->
+    <div id="mobile-joystick" class="mobile-joystick" hidden aria-label="Movement Joystick">
+      <div id="joystick-base" class="joystick-base">
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right Mobile Action Buttons -->
+    <div id="mobile-actions" class="mobile-actions" hidden>
+      <button id="mobile-interact-btn" class="mobile-action-btn" type="button">E · ACT</button>
+      <button id="mobile-jump-btn" class="mobile-action-btn mobile-jump" type="button">▲ JUMP</button>
+    </div>
+
+    <!-- Title / Start Overlay -->
+    <div id="title-screen" class="overlay-screen">
+      <div class="overlay-card">
+        <p class="overlay-kicker">CELESTIAL ADVENTURE PUZZLE</p>
+        <h1 class="overlay-title">MARIMBA PLANISPHERE</h1>
+        <p class="overlay-subtitle">Traverse floating stone platforms, tune ancient golden marimba mechanisms, balance the fragile crystal, and awaken the sky portals.</p>
+        <div class="controls-hint">
+          <span><strong>A / D</strong> or <strong>Arrows</strong> Move</span>
+          <span><strong>Space</strong> Jump</span>
+          <span><strong>E</strong> Interact / Strike</span>
+          <span><strong>Mouse</strong> Rotate Discs</span>
+        </div>
+        <div class="overlay-actions">
+          <button id="start-game-btn" class="primary-btn" type="button">BEGIN JOURNEY</button>
+        </div>
+        <p id="saved-progress-note" class="saved-note"></p>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-screen" class="overlay-screen" hidden>
+      <div class="overlay-card">
+        <p class="overlay-kicker">OBSERVATORY PAUSED</p>
+        <h2 class="overlay-title">RESTING IN ORBIT</h2>
+        <div class="overlay-actions">
+          <button id="resume-game-btn" class="primary-btn" type="button">RESUME</button>
+          <button id="restart-level-btn" class="secondary-btn" type="button">RESTART LEVEL</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Animated Level Completion Screen -->
+    <div id="completion-screen" class="overlay-screen" hidden>
+      <div class="overlay-card completion-card">
+        <p id="completion-kicker" class="overlay-kicker">PORTAL AWAKENED</p>
+        <h2 id="completion-title" class="overlay-title">Forgotten Amphitheater Cleared</h2>
+        <p id="completion-stats" class="overlay-subtitle">Score: 0</p>
+        <div class="overlay-actions">
+          <button id="next-level-btn" class="primary-btn" type="button">NEXT LEVEL</button>
+          <button id="replay-level-btn" class="secondary-btn" type="button">REPLAY</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
 </html>

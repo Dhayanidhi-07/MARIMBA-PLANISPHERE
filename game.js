@@ -305,6 +305,87 @@
     },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
+  const shatteredConstellationSections = [
+    {
+      id: "lyra-shard",
+      name: "Lyra Shard",
+      color: "164, 224, 255",
+      revealed: false,
+      revealProgress: 0,
+      stars: [
+        { angle: -Math.PI * 0.78, dist: 1.16 },
+        { angle: -Math.PI * 0.65, dist: 1.24 },
+        { angle: -Math.PI * 0.54, dist: 1.14 },
+      ],
+      connections: [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+      ],
+      validCombinations: [
+        [
+          { discIndex: 0, pitch: "C" },
+          { discIndex: 1, pitch: "E" },
+        ],
+        [
+          { discIndex: 0, pitch: "G" },
+          { discIndex: 1, pitch: "B" },
+        ],
+      ],
+    },
+    {
+      id: "cygnus-arc",
+      name: "Cygnus Arc",
+      color: "245, 206, 132",
+      revealed: false,
+      revealProgress: 0,
+      stars: [
+        { angle: -Math.PI * 0.22, dist: 1.18 },
+        { angle: -Math.PI * 0.08, dist: 1.28 },
+        { angle: Math.PI * 0.06, dist: 1.16 },
+      ],
+      connections: [
+        [0, 1],
+        [1, 2],
+      ],
+      validCombinations: [
+        [
+          { discIndex: 2, pitch: "G" },
+          { discIndex: 3, pitch: "B" },
+        ],
+        [
+          { discIndex: 2, pitch: "D" },
+          { discIndex: 3, pitch: "F" },
+        ],
+      ],
+    },
+    {
+      id: "draco-core",
+      name: "Draco Core",
+      color: "255, 158, 199",
+      revealed: false,
+      revealProgress: 0,
+      stars: [
+        { angle: Math.PI * 0.62, dist: 1.18 },
+        { angle: Math.PI * 0.76, dist: 1.27 },
+        { angle: Math.PI * 0.88, dist: 1.15 },
+      ],
+      connections: [
+        [0, 1],
+        [1, 2],
+      ],
+      validCombinations: [
+        [
+          { discIndex: 3, pitch: "B" },
+          { discIndex: 4, pitch: "D" },
+        ],
+        [
+          { discIndex: 3, pitch: "E" },
+          { discIndex: 4, pitch: "G" },
+        ],
+      ],
+    },
+  ];
   const activeNetworkLinks = [];
   const discCouplingRules = [
     [{ target: 1, ratio: -0.5 }],
@@ -2609,6 +2690,83 @@
     });
   }
 
+  function isDiscAlignedToPitch(discIndex, targetPitch) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return false;
+    const pitchIndex = pitchNames.indexOf(targetPitch);
+    if (pitchIndex === -1) return false;
+    const targetRotation = -Math.PI / 2 - (pitchIndex / 12) * Math.PI * 2;
+    const error = Math.abs(normalizedAngleDelta(disc.rotation - targetRotation));
+    return disc.pitch === targetPitch && error <= 0.22;
+  }
+
+  function updateConstellationReconstruction(deltaTime) {
+    shatteredConstellationSections.forEach((section) => {
+      if (!section.revealed) {
+        const solved = section.validCombinations.some((combo) =>
+          combo.every((req) => isDiscAlignedToPitch(req.discIndex, req.pitch)),
+        );
+        if (solved) {
+          section.revealed = true;
+          section.revealProgress = motionEnabled ? 0.05 : 1;
+          soundEngine.playSequenceSuccess(1);
+        }
+      } else if (section.revealProgress < 1) {
+        section.revealProgress = Math.min(1, section.revealProgress + deltaTime * 1.4);
+      }
+    });
+  }
+
+  function drawShatteredConstellation(context, geometry, seconds) {
+    shatteredConstellationSections.forEach((section) => {
+      const points = section.stars.map((s) => ({
+        x: geometry.centerX + Math.cos(s.angle) * geometry.outerRadius * s.dist,
+        y: geometry.centerY + Math.sin(s.angle) * geometry.outerRadius * s.dist * geometry.perspective,
+      }));
+
+      context.save();
+      // Hidden connections (faint dashed before reveal, luminous solid when revealed)
+      section.connections.forEach(([aIdx, bIdx]) => {
+        const a = points[aIdx];
+        const b = points[bIdx];
+        if (!a || !b) return;
+        context.beginPath();
+        context.moveTo(a.x, a.y);
+        context.lineTo(b.x, b.y);
+        if (section.revealed) {
+          context.setLineDash([]);
+          context.strokeStyle = `rgba(${section.color}, ${0.35 + 0.65 * section.revealProgress})`;
+          context.lineWidth = 1.8 + section.revealProgress * 1.2;
+        } else {
+          context.setLineDash([3, 6]);
+          context.strokeStyle = `rgba(${section.color}, 0.18)`;
+          context.lineWidth = 1;
+        }
+        context.stroke();
+      });
+      context.setLineDash([]);
+
+      // Disconnected stars & alignment target rings
+      points.forEach((pt, idx) => {
+        const pulse = 0.7 + Math.sin(seconds * 2.2 + idx * 1.1) * 0.3;
+        const r = section.revealed ? 3.5 + section.revealProgress * 1.5 : 2.4;
+        context.fillStyle = `rgba(${section.color}, ${section.revealed ? 0.95 : 0.45 * pulse})`;
+        context.beginPath();
+        context.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        context.fill();
+
+        if (!section.revealed) {
+          context.strokeStyle = `rgba(${section.color}, ${0.28 * pulse})`;
+          context.lineWidth = 1;
+          context.beginPath();
+          context.arc(pt.x, pt.y, r + 4, 0, Math.PI * 2);
+          context.stroke();
+        }
+      });
+      context.restore();
+    });
+  }
+
   function drawNetworkConnections(context, geometry, seconds) {
     const selectedRules = discCouplingRules[selectedDiscIndex] || [];
     if (!selectedRules.length && !activeNetworkLinks.length) return;
@@ -2672,6 +2830,7 @@
     const time = timestamp / 1000;
 
     drawStageMechanicalTrain(context, geometry);
+    drawShatteredConstellation(context, geometry, time);
     drawNetworkConnections(context, geometry, time);
 
     if (currentLevel === 0 && gameMode === "playing") {
@@ -4687,6 +4846,7 @@
     if (gameMode === "paused" || gameMode === "complete") return;
 
     updateCamera(deltaTime, performance.now() / 1000);
+    updateConstellationReconstruction(deltaTime);
 
     for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {
       activeNetworkLinks[i].timer -= deltaTime;

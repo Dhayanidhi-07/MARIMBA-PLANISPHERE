@@ -291,6 +291,7 @@
     landTimer: 0,
     interactTimer: 0,
     blinkTimer: 2.5,
+    invulnTimer: 0,
   };
 
   const crystalBeam = {
@@ -306,6 +307,9 @@
   let dampeners = [];
   let crystalFragments = [];
   let ampGears = [];
+  let levelTraps = [];
+  let checkpoints = [];
+  let activeCheckpoint = { x: 0.12, y: 0.68 };
   const resonanceWaves = [];
   let toastTimer = 0;
   let levelStartTime = 0;
@@ -394,6 +398,34 @@
       { x: 0.32, y: 0.72, r: 24, teeth: 8, speed: 0.6, glow: 0 },
       { x: 0.70, y: 0.72, r: 26, teeth: 9, speed: -0.55, glow: 0 },
     ];
+
+    activeCheckpoint = { x: 0.12, y: 0.68 };
+    checkpoints = currentLevelIdx >= 1
+      ? [
+          { x: 0.12, y: 0.74, active: true },
+          { x: 0.48, y: 0.44, active: false },
+          { x: 0.84, y: 0.66, active: false },
+        ]
+      : [];
+
+    levelTraps = currentLevelIdx >= 1
+      ? [
+          { type: "spikes", x: 0.30, y: 0.79, w: 0.06, cycle: 3.2, phase: 0.2, state: "dormant" },
+          { type: "hammer", x: 0.54, y: 0.26, len: 0.18, speed: 1.8, angle: 0 },
+          { type: "barrier", x: 0.68, y: 0.52, h: 0.14, cycle: 3.6, phase: 1.1, state: "dormant" },
+        ]
+      : [];
+
+    lvl.platforms.forEach((p, idx) => {
+      p.baseX = p.x;
+      p.baseY = p.y;
+      p.fallTimer = 0;
+      p.respawnTimer = 0;
+      if (currentLevelIdx >= 1 && idx === 1) p.type = "horizontal";
+      else if (currentLevelIdx >= 1 && idx === 2) p.type = "vertical";
+      else if (currentLevelIdx >= 1 && idx === 3) p.type = "falling";
+      else p.type = p.type || "static";
+    });
 
     portalUnlocked = false;
     nearbyMechIdx = -1;
@@ -562,14 +594,77 @@
 
     const footOffset = (player.h * 0.5) / viewH;
     lvl.platforms.forEach((plat, pIdx) => {
+      if (plat.respawnTimer > 0) return;
       const py = platCurrentY(plat, pIdx, nowSec);
-      const withinX = player.x >= plat.x && player.x <= plat.x + plat.w;
+      const px = plat.type === "horizontal" ? plat.baseX + Math.sin(nowSec * 1.1) * 0.06 : plat.x;
+      plat.x = px;
+      const withinX = player.x >= px && player.x <= px + plat.w;
       const wasAbove = prevY + footOffset <= py + 0.015;
       const nowBelow = player.y + footOffset >= py;
       if (withinX && wasAbove && nowBelow && player.vy >= 0) {
         player.y = py - footOffset;
         player.vy = 0;
         player.onGround = true;
+        if (plat.type === "falling" && plat.fallTimer === 0) {
+          plat.fallTimer = 0.65;
+        }
+      }
+    });
+
+    // Update falling platforms
+    lvl.platforms.forEach((plat) => {
+      if (plat.fallTimer > 0) {
+        plat.fallTimer -= dt;
+        if (plat.fallTimer <= 0) {
+          plat.fallTimer = 0;
+          plat.respawnTimer = 2.8;
+        }
+      } else if (plat.respawnTimer > 0) {
+        plat.respawnTimer = Math.max(0, plat.respawnTimer - dt);
+      }
+    });
+
+    // Checkpoints & Respawn
+    checkpoints.forEach((cp) => {
+      if (!cp.active && Math.hypot(player.x - cp.x, player.y - cp.y) < 0.06) {
+        cp.active = true;
+        activeCheckpoint = { x: cp.x, y: cp.y - 0.04 };
+        emitBurst(cp.x, cp.y, "#9effd8");
+        showToast("✦ Checkpoint Saved");
+      }
+    });
+
+    if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+    // Timed Mechanical Traps
+    levelTraps.forEach((trap) => {
+      let hit = false;
+      if (trap.type === "spikes" || trap.type === "barrier") {
+        const t = (nowSec + trap.phase) % trap.cycle;
+        trap.state = t < trap.cycle * 0.25 ? "warning" : t < trap.cycle * 0.55 ? "active" : "dormant";
+        if (trap.state === "active") {
+          if (trap.type === "spikes" && Math.abs(player.x - trap.x) < trap.w && Math.abs(player.y - trap.y) < 0.05) {
+            hit = true;
+          } else if (trap.type === "barrier" && Math.abs(player.x - trap.x) < 0.03 && Math.abs(player.y - trap.y) < trap.h * 0.5) {
+            hit = true;
+          }
+        }
+      } else if (trap.type === "hammer") {
+        trap.angle = Math.sin(nowSec * trap.speed) * 0.85;
+        const hx = trap.x + Math.sin(trap.angle) * trap.len;
+        const hy = trap.y + Math.cos(trap.angle) * trap.len;
+        if (Math.hypot(player.x - hx, player.y - hy) < 0.055) {
+          hit = true;
+        }
+      }
+
+      if (hit && player.invulnTimer <= 0) {
+        player.invulnTimer = 1.0;
+        player.vy = -0.32;
+        player.vx = -player.facing * 0.28;
+        crystalBeam.vel += (Math.random() > 0.5 ? 1 : -1) * 0.35;
+        soundEngine.playDampenBuzz();
+        showToast("⚠ Mechanical Hazard! Crystal Stability Shaken");
       }
     });
 
@@ -579,8 +674,8 @@
     }
 
     if (player.y > 0.96) {
-      player.x = 0.12;
-      player.y = 0.68;
+      player.x = activeCheckpoint.x;
+      player.y = activeCheckpoint.y;
       player.vx = 0;
       player.vy = 0;
     }
@@ -816,17 +911,60 @@
 
     // Floating Stone Platforms
     lvl.platforms.forEach((plat, pIdx) => {
-      const px = plat.x * viewW;
+      if (plat.respawnTimer > 0) return;
+      const px = plat.x * viewW + (plat.fallTimer > 0 ? Math.sin(sec * 45) * 3 : 0);
       const py = platCurrentY(plat, pIdx, sec) * viewH;
       const pw = plat.w * viewW;
       const ph = plat.h * viewH;
-      ctx.fillStyle = "#1c2747";
-      ctx.strokeStyle = "rgba(164, 224, 255, 0.38)";
+      ctx.fillStyle = plat.type === "falling" ? "#3b2c44" : "#1c2747";
+      ctx.strokeStyle = plat.type === "falling" ? "rgba(255, 168, 120, 0.55)" : "rgba(164, 224, 255, 0.38)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(px, py, pw, ph, 6);
       ctx.fill();
       ctx.stroke();
+    });
+
+    // Checkpoints
+    checkpoints.forEach((cp) => {
+      ctx.save();
+      ctx.strokeStyle = cp.active ? "#9effd8" : "rgba(180, 200, 235, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cp.x * viewW, cp.y * viewH, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Timed Mechanical Traps
+    levelTraps.forEach((trap) => {
+      ctx.save();
+      if (trap.type === "spikes") {
+        ctx.fillStyle = trap.state === "active" ? "#ff6b81" : trap.state === "warning" ? "#f5cf73" : "rgba(180, 200, 235, 0.25)";
+        const h = trap.state === "active" ? 16 : 6;
+        ctx.fillRect((trap.x - trap.w * 0.5) * viewW, trap.y * viewH - h, trap.w * viewW, h);
+      } else if (trap.type === "barrier" && trap.state !== "dormant") {
+        ctx.strokeStyle = trap.state === "active" ? "rgba(255, 107, 129, 0.85)" : "rgba(245, 207, 115, 0.55)";
+        ctx.lineWidth = trap.state === "active" ? 5 : 2;
+        ctx.beginPath();
+        ctx.moveTo(trap.x * viewW, (trap.y - trap.h * 0.5) * viewH);
+        ctx.lineTo(trap.x * viewW, (trap.y + trap.h * 0.5) * viewH);
+        ctx.stroke();
+      } else if (trap.type === "hammer") {
+        const hx = (trap.x + Math.sin(trap.angle) * trap.len) * viewW;
+        const hy = (trap.y + Math.cos(trap.angle) * trap.len) * viewH;
+        ctx.strokeStyle = "#f5cf73";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(trap.x * viewW, trap.y * viewH);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+        ctx.fillStyle = "#ff6b81";
+        ctx.beginPath();
+        ctx.arc(hx, hy, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     });
 
     // 7-Star Sky Constellation above the Amphitheater

@@ -327,6 +327,20 @@
     waves: [],
     shields: [],
   };
+  const ancientTelescope = {
+    active: false,
+    interacting: false,
+    x: 0.80,
+    y: 0.50,
+    selectedRing: 0,
+    solved: false,
+    beamAlpha: 0,
+    rings: [
+      { name: "Solar Ring", color: "#f5cf73", angle: 0, targetDeg: 90 },
+      { name: "Lunar Ring", color: "#8ce0d6", angle: 0.8, targetDeg: 180 },
+      { name: "Astral Ring", color: "#c8b4ff", angle: 1.6, targetDeg: 270 },
+    ],
+  };
   const resonanceWaves = [];
   let toastTimer = 0;
   let levelStartTime = 0;
@@ -452,7 +466,7 @@
         ]
       : [];
 
-    silentConductor.active = currentLevelIdx >= 1;
+    silentConductor.active = currentLevelIdx === 1;
     silentConductor.health = 100;
     silentConductor.defeated = false;
     silentConductor.phase = "SONIC PULSE";
@@ -463,6 +477,15 @@
       { seq: ["A", "C"], step: 0, hp: 100, broken: false },
       { seq: ["D", "F", "A", "C"], step: 0, hp: 100, broken: false },
     ];
+
+    ancientTelescope.active = currentLevelIdx === 2;
+    ancientTelescope.interacting = false;
+    ancientTelescope.selectedRing = 0;
+    ancientTelescope.solved = false;
+    ancientTelescope.beamAlpha = 0;
+    ancientTelescope.rings[0].angle = 0.2;
+    ancientTelescope.rings[1].angle = 1.1;
+    ancientTelescope.rings[2].angle = 2.0;
 
     lvl.platforms.forEach((p, idx) => {
       p.baseX = p.x;
@@ -644,8 +667,31 @@
     if (gameMode !== "playing") return;
     const lvl = LEVELS[currentLevelIdx];
 
-    // 1. Player Movement & Platform Collisions (locked while tuning a disc)
-    const rawMove = interactingMechIdx >= 0 ? 0 : (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joystickInputX;
+    // 1. Player Movement & Platform Collisions (locked while tuning a disc or telescope)
+    const rawMove =
+      interactingMechIdx >= 0 || ancientTelescope.interacting
+        ? 0
+        : (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joystickInputX;
+    if (ancientTelescope.interacting) {
+      const rotInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      if (rotInput !== 0) {
+        ancientTelescope.rings[ancientTelescope.selectedRing].angle += rotInput * dt * 1.8;
+      }
+      const allRingsAligned = ancientTelescope.rings.every((ring) => {
+        const deg = ((ring.angle * 180) / Math.PI % 360 + 360) % 360;
+        const diff = Math.min(Math.abs(deg - ring.targetDeg), 360 - Math.abs(deg - ring.targetDeg));
+        return diff <= 14;
+      });
+      if (allRingsAligned && !ancientTelescope.solved) {
+        ancientTelescope.solved = true;
+        ancientTelescope.beamAlpha = 1;
+        ancientTelescope.interacting = false;
+        score += 300;
+        soundEngine.playPortalChime();
+        hudObjectiveText.textContent = "FOLLOW THE LOST CONSTELLATION.";
+        showToast("✦ THE LOST CONSTELLATION HAS AWAKENED (+300)!");
+      }
+    }
     const clampedMove = Math.max(-1, Math.min(1, rawMove));
     const maxSpeed = keys.run ? 0.40 : 0.27;
     const targetVx = clampedMove * maxSpeed;
@@ -1270,6 +1316,45 @@
       }
     }
 
+    // Ancient Telescope Mechanism (Level 3)
+    if (ancientTelescope.active) {
+      const tx = ancientTelescope.x * viewW;
+      const ty = ancientTelescope.y * viewH;
+      ctx.save();
+      // Telescope beam when solved
+      if (ancientTelescope.solved) {
+        const beamGrad = ctx.createLinearGradient(tx, ty, viewW * 0.5, viewH * 0.14);
+        beamGrad.addColorStop(0, "rgba(158, 255, 216, 0.55)");
+        beamGrad.addColorStop(1, "rgba(245, 207, 115, 0.08)");
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(viewW * 0.5, viewH * 0.14);
+        ctx.stroke();
+      }
+      // 3 Celestial Rings
+      ancientTelescope.rings.forEach((ring, rIdx) => {
+        const r = 18 + rIdx * 9;
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(ring.angle);
+        ctx.strokeStyle = ring.color;
+        ctx.lineWidth = ancientTelescope.interacting && ancientTelescope.selectedRing === rIdx ? 3.2 : 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 1.75);
+        ctx.stroke();
+        ctx.restore();
+      });
+      if (Math.hypot(player.x - ancientTelescope.x, player.y - ancientTelescope.y) < 0.09 && !ancientTelescope.interacting) {
+        ctx.fillStyle = "#f5cf73";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("PRESS E · TELESCOPE", tx, ty + 46);
+      }
+      ctx.restore();
+    }
+
     // Tilting Crystal Beam (Top Center)
     const bx = viewW * 0.5;
     const by = viewH * 0.16;
@@ -1445,15 +1530,34 @@
     if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = true;
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.run = true;
     if (e.code === "Space" || e.code === "KeyW" || e.code === "ArrowUp") keys.jump = true;
-    if (e.code === "KeyE" && gameMode === "playing" && nearbyMechIdx >= 0) {
-      if (interactingMechIdx < 0) {
-        interactingMechIdx = nearbyMechIdx;
-        strikeMechanism(interactingMechIdx);
-      } else {
-        rotateMechanism(interactingMechIdx, 1);
+    if (e.code === "KeyW" && ancientTelescope.interacting) {
+      ancientTelescope.selectedRing = (ancientTelescope.selectedRing + 2) % 3;
+    }
+    if (e.code === "KeyS" && ancientTelescope.interacting) {
+      ancientTelescope.selectedRing = (ancientTelescope.selectedRing + 1) % 3;
+    }
+    if (e.code === "KeyE" && gameMode === "playing") {
+      if (
+        ancientTelescope.active &&
+        Math.hypot(player.x - ancientTelescope.x, player.y - ancientTelescope.y) < 0.09
+      ) {
+        ancientTelescope.interacting = !ancientTelescope.interacting;
+        return;
+      }
+      if (nearbyMechIdx >= 0) {
+        if (interactingMechIdx < 0) {
+          interactingMechIdx = nearbyMechIdx;
+          strikeMechanism(interactingMechIdx);
+        } else {
+          rotateMechanism(interactingMechIdx, 1);
+        }
       }
     }
     if (e.code === "Escape") {
+      if (ancientTelescope.interacting) {
+        ancientTelescope.interacting = false;
+        return;
+      }
       if (interactingMechIdx >= 0) {
         interactingMechIdx = -1;
         updateHud();

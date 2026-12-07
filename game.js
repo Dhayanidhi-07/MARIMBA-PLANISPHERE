@@ -16,12 +16,24 @@
   const backgroundContext = backgroundLayer.getContext("2d");
   const starField = [];
   const particleField = [];
+  const planisphereDiscs = [
+    { radius: 0.9, speed: -0.075, velocity: 0, color: "#b8863f", bright: "#f5cf73", pitch: "#ffd66c", glyphs: 12, rotation: 0 },
+    { radius: 0.68, speed: 0.105, velocity: 0, color: "#547b7d", bright: "#8ce0d6", pitch: "#a8fff0", glyphs: 10, rotation: 1.4 },
+    { radius: 0.46, speed: -0.14, velocity: 0, color: "#91663b", bright: "#e5b35e", pitch: "#ffe4a0", glyphs: 8, rotation: 2.8 },
+  ];
+  const indicatorGlowSprites = [];
   const particleGlow = document.createElement("canvas");
   const particleGlowContext = particleGlow.getContext("2d");
   let previousTime = 0;
   let accumulator = 0;
   let viewWidth = 0;
   let viewHeight = 0;
+  let activeDiscIndex = -1;
+  let hoveredDiscIndex = -1;
+  let selectedDiscIndex = -1;
+  let activePointerId = null;
+  let lastPointerAngle = 0;
+  let lastPointerTime = 0;
 
   if (!backgroundContext || !particleGlowContext) {
     throw new Error("Unable to create the canvas layers for the background.");
@@ -516,6 +528,241 @@
     backgroundContext.fillRect(0, 0, viewWidth, viewHeight);
   }
 
+  function getDiscGeometry() {
+    const stageY = viewHeight * 0.625;
+    const stageRadiusX = Math.min(viewWidth * 0.32, viewHeight * 0.44) * 0.82;
+    const stageRadiusY = Math.min(viewHeight * 0.065, viewWidth * 0.085) * 0.57;
+
+    return {
+      centerX: viewWidth * 0.5,
+      centerY: stageY - Math.min(viewHeight * 0.065, viewWidth * 0.085) * 0.05,
+      outerRadius: stageRadiusX,
+      perspective: Math.max(0.16, stageRadiusY / stageRadiusX),
+    };
+  }
+
+  function createIndicatorGlowSprites() {
+    const colors = [
+      ["255, 214, 108", "#ffd66c"],
+      ["132, 255, 235", "#a8fff0"],
+      ["255, 224, 160", "#ffe4a0"],
+    ];
+
+    colors.forEach(([glowColor, coreColor]) => {
+      const sprite = document.createElement("canvas");
+      sprite.width = 24;
+      sprite.height = 24;
+      const spriteContext = sprite.getContext("2d");
+      if (!spriteContext) {
+        throw new Error("Unable to create a pitch indicator glow.");
+      }
+
+      const gradient = spriteContext.createRadialGradient(12, 12, 0, 12, 12, 12);
+      gradient.addColorStop(0, `rgba(${glowColor}, 0.76)`);
+      gradient.addColorStop(0.24, `rgba(${glowColor}, 0.36)`);
+      gradient.addColorStop(1, `rgba(${glowColor}, 0)`);
+      spriteContext.fillStyle = gradient;
+      spriteContext.fillRect(0, 0, 24, 24);
+      indicatorGlowSprites.push({ sprite, coreColor });
+    });
+  }
+
+  function drawEngravedNote(context, x, y, size, angle, color) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(angle + Math.PI / 2);
+    context.strokeStyle = color;
+    context.fillStyle = color;
+    context.lineWidth = Math.max(1, size * 0.11);
+
+    context.beginPath();
+    context.ellipse(-size * 0.2, size * 0.16, size * 0.19, size * 0.12, -0.3, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.moveTo(-size * 0.02, size * 0.12);
+    context.lineTo(-size * 0.02, -size * 0.52);
+    context.quadraticCurveTo(size * 0.46, -size * 0.45, size * 0.24, -size * 0.12);
+    context.stroke();
+    context.restore();
+  }
+
+  function drawPlanisphere(context, timestamp) {
+    const geometry = getDiscGeometry();
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const time = timestamp / 1000;
+
+    planisphereDiscs.forEach((disc, discIndex) => {
+      const radius = geometry.outerRadius * disc.radius;
+      const ellipseHeight = radius * geometry.perspective;
+      const trackWidth = Math.max(4, shortSide * 0.014);
+      const highlighted =
+        discIndex === activeDiscIndex ||
+        discIndex === hoveredDiscIndex ||
+        discIndex === selectedDiscIndex;
+      const metal = context.createLinearGradient(
+        geometry.centerX,
+        geometry.centerY - ellipseHeight,
+        geometry.centerX,
+        geometry.centerY + ellipseHeight,
+      );
+      metal.addColorStop(0, disc.bright);
+      metal.addColorStop(0.28, disc.color);
+      metal.addColorStop(0.58, "#292b34");
+      metal.addColorStop(1, disc.color);
+
+      context.beginPath();
+      context.ellipse(
+        geometry.centerX,
+        geometry.centerY,
+        radius + trackWidth * 0.55,
+        ellipseHeight + trackWidth * 0.55,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      context.ellipse(
+        geometry.centerX,
+        geometry.centerY,
+        radius - trackWidth * 0.55,
+        ellipseHeight - trackWidth * 0.55,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      context.fillStyle = metal;
+      context.fill("evenodd");
+
+      context.beginPath();
+      context.ellipse(
+        geometry.centerX,
+        geometry.centerY,
+        radius + trackWidth * 0.55,
+        ellipseHeight + trackWidth * 0.55,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      context.strokeStyle = highlighted ? disc.bright : "rgba(244, 215, 159, 0.62)";
+      context.lineWidth = highlighted ? 1.8 : 1;
+      context.stroke();
+      context.beginPath();
+      context.ellipse(
+        geometry.centerX,
+        geometry.centerY,
+        radius - trackWidth * 0.55,
+        ellipseHeight - trackWidth * 0.55,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      context.strokeStyle = "rgba(17, 24, 38, 0.9)";
+      context.lineWidth = 1;
+      context.stroke();
+
+      for (let tick = 0; tick < 36; tick += 1) {
+        const angle = disc.rotation + (tick / 36) * Math.PI * 2;
+        const major = tick % 3 === 0;
+        const tickLength = major ? trackWidth * 0.72 : trackWidth * 0.34;
+        const directionX = Math.cos(angle);
+        const directionY = Math.sin(angle) * geometry.perspective;
+        const directionLength = Math.hypot(directionX, directionY);
+        const centerX = geometry.centerX + directionX * radius;
+        const centerY = geometry.centerY + directionY * radius;
+        const halfLength = tickLength / 2;
+
+        context.beginPath();
+        context.moveTo(
+          centerX - (directionX / directionLength) * halfLength,
+          centerY - (directionY / directionLength) * halfLength,
+        );
+        context.lineTo(
+          centerX + (directionX / directionLength) * halfLength,
+          centerY + (directionY / directionLength) * halfLength,
+        );
+        context.strokeStyle = major ? disc.bright : "rgba(255, 231, 184, 0.56)";
+        context.lineWidth = major ? 1.3 : 0.8;
+        context.stroke();
+      }
+
+      for (let symbol = 0; symbol < disc.glyphs; symbol += 1) {
+        const angle = disc.rotation + ((symbol + 0.5) / disc.glyphs) * Math.PI * 2;
+        const symbolRadius = radius + trackWidth * 0.16;
+        drawEngravedNote(
+          context,
+          geometry.centerX + Math.cos(angle) * symbolRadius,
+          geometry.centerY + Math.sin(angle) * symbolRadius * geometry.perspective,
+          Math.max(6, shortSide * 0.021),
+          angle,
+          highlighted ? disc.bright : "rgba(246, 225, 185, 0.8)",
+        );
+      }
+
+      for (let pitch = 0; pitch < 12; pitch += 1) {
+        const angle = disc.rotation + (pitch / 12) * Math.PI * 2;
+        const x = geometry.centerX + Math.cos(angle) * radius;
+        const y = geometry.centerY + Math.sin(angle) * radius * geometry.perspective;
+        const glowSize = shortSide * 0.044;
+        const pulse = 0.62 + (Math.sin(time * 2.4 + pitch + discIndex) + 1) * 0.19;
+
+        if (pitch % 3 === 0) {
+          context.globalAlpha = pulse;
+          context.drawImage(
+            indicatorGlowSprites[discIndex].sprite,
+            x - glowSize / 2,
+            y - glowSize / 2,
+            glowSize,
+            glowSize,
+          );
+        }
+
+        context.globalAlpha = highlighted ? 1 : 0.78;
+        context.beginPath();
+        context.arc(x, y, Math.max(1.7, shortSide * 0.005), 0, Math.PI * 2);
+        context.fillStyle = indicatorGlowSprites[discIndex].coreColor;
+        context.fill();
+      }
+    });
+
+    context.globalAlpha = 1;
+  }
+
+  function findDiscAt(x, y) {
+    const geometry = getDiscGeometry();
+    const dx = x - geometry.centerX;
+    const dy = (y - geometry.centerY) / geometry.perspective;
+    const distance = Math.hypot(dx, dy);
+    const hitRadius = Math.max(9, Math.min(viewWidth, viewHeight) * 0.03);
+    let nearestDisc = -1;
+    let nearestDistance = Infinity;
+
+    planisphereDiscs.forEach((disc, index) => {
+      const ringDistance = Math.abs(distance - geometry.outerRadius * disc.radius);
+      if (ringDistance <= hitRadius && ringDistance < nearestDistance) {
+        nearestDisc = index;
+        nearestDistance = ringDistance;
+      }
+    });
+
+    return nearestDisc;
+  }
+
+  function getPointerAngle(event) {
+    const bounds = canvas.getBoundingClientRect();
+    const geometry = getDiscGeometry();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    return Math.atan2(
+      (y - geometry.centerY) / geometry.perspective,
+      x - geometry.centerX,
+    );
+  }
+
+  function normalizedAngleDelta(delta) {
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    return delta;
+  }
+
   function createParticleGlow() {
     particleGlow.width = 32;
     particleGlow.height = 32;
@@ -578,8 +825,14 @@
     createAmbientFields();
   }
 
-  function update(_deltaTime) {
-    // Add game state updates here; this is called at a fixed 60 Hz.
+  function update(deltaTime) {
+    planisphereDiscs.forEach((disc, index) => {
+      if (index === activeDiscIndex) return;
+
+      disc.rotation += (disc.speed + disc.velocity) * deltaTime;
+      disc.velocity *= Math.exp(-2.8 * deltaTime);
+      disc.rotation %= Math.PI * 2;
+    });
   }
 
   function render(timestamp) {
@@ -611,6 +864,7 @@
     });
 
     context.globalAlpha = 1;
+    drawPlanisphere(context, timestamp);
   }
 
   function frame(timestamp) {
@@ -633,6 +887,60 @@
 
   window.addEventListener("resize", resizeCanvas);
   window.visualViewport?.addEventListener("resize", resizeCanvas);
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+
+    const bounds = canvas.getBoundingClientRect();
+    const discIndex = findDiscAt(event.clientX - bounds.left, event.clientY - bounds.top);
+    if (discIndex === -1) return;
+
+    activeDiscIndex = discIndex;
+    hoveredDiscIndex = discIndex;
+    selectedDiscIndex = discIndex;
+    activePointerId = event.pointerId;
+    lastPointerAngle = getPointerAngle(event);
+    lastPointerTime = event.timeStamp;
+    planisphereDiscs[discIndex].velocity = 0;
+    canvas.classList.add("disc-dragging");
+    canvas.classList.remove("disc-hovered");
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerId === activePointerId && activeDiscIndex !== -1) {
+      const disc = planisphereDiscs[activeDiscIndex];
+      const angle = getPointerAngle(event);
+      const angleDelta = normalizedAngleDelta(angle - lastPointerAngle);
+      const elapsed = Math.max((event.timeStamp - lastPointerTime) / 1000, 1 / 120);
+
+      disc.rotation += angleDelta;
+      disc.velocity = Math.max(-5, Math.min(5, angleDelta / elapsed));
+      lastPointerAngle = angle;
+      lastPointerTime = event.timeStamp;
+      return;
+    }
+
+    hoveredDiscIndex = findDiscAt(
+      event.clientX - canvas.getBoundingClientRect().left,
+      event.clientY - canvas.getBoundingClientRect().top,
+    );
+    canvas.classList.toggle("disc-hovered", hoveredDiscIndex !== -1);
+  });
+  const endDiscDrag = (event) => {
+    if (event.pointerId !== activePointerId) return;
+
+    activePointerId = null;
+    activeDiscIndex = -1;
+    canvas.classList.remove("disc-dragging");
+  };
+  canvas.addEventListener("pointerup", endDiscDrag);
+  canvas.addEventListener("pointercancel", endDiscDrag);
+  canvas.addEventListener("lostpointercapture", endDiscDrag);
+  canvas.addEventListener("pointerleave", () => {
+    if (activePointerId === null) {
+      hoveredDiscIndex = -1;
+      canvas.classList.remove("disc-hovered");
+    }
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       previousTime = 0;
@@ -642,5 +950,6 @@
 
   resizeCanvas();
   createParticleGlow();
+  createIndicatorGlowSprites();
   window.requestAnimationFrame(frame);
 })();

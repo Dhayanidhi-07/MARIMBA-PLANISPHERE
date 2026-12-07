@@ -3570,19 +3570,23 @@
     });
     beamPhysics.discMomentum = netDiscMomentum;
 
-    const crystalTorque = beamPhysics.crystalPos * (currentLevel >= 2 ? 1.65 : 1.35);
+    const crystalTorque =
+      beamPhysics.crystalPos * ((currentLevel >= 2 ? 1.65 : 1.35) + Math.abs(beamPhysics.crystalPos) * 0.45);
+    const crystalMomentumTorque = beamPhysics.crystalVel * 0.28;
     const counterweightTorque = beamPhysics.counterweightOffset * (currentLevel >= 2 ? 2.25 : 1.95);
     const momentumTorque = Math.max(-0.85, Math.min(0.85, netDiscMomentum * 0.16));
     const envTime = performance.now() / 1000;
     const environmentalForce =
       currentLevel >= 2
         ? Math.sin(envTime * 0.95) * 0.28 + Math.cos(envTime * 1.7) * 0.14
-        : 0;
-    const baseAngleShift = currentLevel >= 2 ? Math.sin(envTime * 0.55) * 0.06 : 0;
+        : Math.sin(envTime * 0.72) * 0.12;
+    const baseAngleShift =
+      currentLevel >= 2 ? Math.sin(envTime * 0.55) * 0.06 : Math.sin(envTime * 0.4) * 0.02;
     const springTorque = -(beamPhysics.angle - baseAngleShift) * 2.2;
     const activeTiltTorque = beamPhysics.userTiltInput * (currentLevel >= 2 ? 2.65 : 2.1);
     const alpha =
       crystalTorque +
+      crystalMomentumTorque +
       counterweightTorque +
       discWeightTorque +
       momentumTorque +

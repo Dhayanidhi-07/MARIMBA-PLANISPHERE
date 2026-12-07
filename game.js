@@ -330,6 +330,17 @@
   };
   let gravityMode = "NORMAL"; // NORMAL | LOW | REVERSE
   let gravityCrystals = [];
+  const giantMarimba = {
+    active: false,
+    layer: 0, // 0: Melody, 1: Harmony, 2: Grand Symphony, 3: Complete
+    step: 0,
+    sequences: [
+      ["C", "E", "G", "B"],
+      ["D", "F", "A", "C"],
+      ["C", "E", "G", "B", "D", "F", "A", "C"],
+    ],
+    barFlashes: [0, 0, 0, 0, 0, 0, 0],
+  };
   const rhythmEngine = {
     bpm: 100,
     lastBeatMs: 0,
@@ -547,6 +558,11 @@
     rhythmEngine.flashTimer = 0;
     rhythmEngine.melodyStep = 0;
     rhythmEngine.melodyDone = false;
+
+    giantMarimba.active = currentLevelIdx === 3;
+    giantMarimba.layer = 0;
+    giantMarimba.step = 0;
+    giantMarimba.barFlashes = [0, 0, 0, 0, 0, 0, 0];
     celestialCore.stations = currentLevelIdx === 2
       ? [
           { id: "solar", name: "Solar Station", x: 0.22, y: 0.72, color: "#f5cf73", progress: 0, restored: false },
@@ -720,6 +736,11 @@
     rhythmEngine.flashTimer = 0;
     rhythmEngine.melodyStep = 0;
     rhythmEngine.melodyDone = false;
+
+    giantMarimba.active = currentLevelIdx === 3;
+    giantMarimba.layer = 0;
+    giantMarimba.step = 0;
+    giantMarimba.barFlashes = [0, 0, 0, 0, 0, 0, 0];
             score += 400;
             soundEngine.playPortalChime();
           }
@@ -1120,12 +1141,26 @@
     rhythmEngine.flashTimer = 0;
     rhythmEngine.melodyStep = 0;
     rhythmEngine.melodyDone = false;
+
+    giantMarimba.active = currentLevelIdx === 3;
+    giantMarimba.layer = 0;
+    giantMarimba.step = 0;
+    giantMarimba.barFlashes = [0, 0, 0, 0, 0, 0, 0];
             showToast("↺ Guardian Sanctuary Reset — Try Again!");
           }
           continue;
         }
         if (pr.x < 0 || pr.x > 1 || pr.y < 0 || pr.y > 1) {
           astraeusBoss.projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // Giant Marimba Bar Flashes (Level 4)
+    if (giantMarimba.active) {
+      for (let b = 0; b < 7; b += 1) {
+        if (giantMarimba.barFlashes[b] > 0) {
+          giantMarimba.barFlashes[b] = Math.max(0, giantMarimba.barFlashes[b] - dt * 2.5);
         }
       }
     }
@@ -1516,6 +1551,36 @@
       }
     }
 
+    // Giant 7-Bar Marimba Instrument (Level 4)
+    if (giantMarimba.active) {
+      const startX = viewW * 0.36;
+      const barW = (viewW * 0.28) / 7;
+      const baseY = viewH * 0.90;
+      ctx.save();
+      PITCHES.forEach((p, idx) => {
+        const bh = 28 - idx * 2.2;
+        const bxBar = startX + idx * barW;
+        const flash = giantMarimba.barFlashes[idx] || 0;
+        ctx.fillStyle = flash > 0 ? "#9effd8" : "rgba(245, 207, 115, 0.72)";
+        ctx.fillRect(bxBar + 2, baseY - bh, barW - 4, bh);
+        ctx.fillStyle = "#091224";
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(p, bxBar + barW * 0.5, baseY - 6);
+      });
+      ctx.fillStyle = "#8ce0d6";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        giantMarimba.layer >= 3
+          ? "GRAND SYMPHONY AWAKENED"
+          : `GIANT MARIMBA · LAYER ${giantMarimba.layer + 1}/3 (KEYS 1-7)`,
+        viewW * 0.5,
+        baseY + 12,
+      );
+      ctx.restore();
+    }
+
     // Compact Beat Indicator (Level 4)
     if (currentLevelIdx === 3) {
       const beatMs = 60000 / rhythmEngine.bpm;
@@ -1870,6 +1935,33 @@
 
   // Input Listeners
   window.addEventListener("keydown", (e) => {
+    if (gameMode === "playing" && giantMarimba.active && giantMarimba.layer < 3 && e.code.startsWith("Digit")) {
+      const barIdx = parseInt(e.code.replace("Digit", ""), 10) - 1;
+      if (barIdx >= 0 && barIdx < 7) {
+        const pitch = PITCHES[barIdx];
+        giantMarimba.barFlashes[barIdx] = 1;
+        soundEngine.playMarimba(pitch, 5, 0.28);
+        resonanceWaves.push({ x: 0.36 + (barIdx + 0.5) * (0.28 / 7), y: 0.88, r: 12, alpha: 0.85, color: "#f5cf73" });
+        const seq = giantMarimba.sequences[giantMarimba.layer];
+        if (pitch === seq[giantMarimba.step]) {
+          giantMarimba.step += 1;
+          if (giantMarimba.step >= seq.length) {
+            giantMarimba.layer += 1;
+            giantMarimba.step = 0;
+            score += 200;
+            soundEngine.playPortalChime();
+            if (giantMarimba.layer >= 3) {
+              hudObjectiveText.textContent = "FOLLOW THE GOLDEN MELODY.";
+              showToast("✦ THE GRAND SYMPHONY HAS AWAKENED (+400)!");
+            } else {
+              showToast(`✦ Harmony Layer ${giantMarimba.layer}/3 Complete!`);
+            }
+          }
+        } else {
+          giantMarimba.step = 0;
+        }
+      }
+    }
     if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = true;
     if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = true;
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.run = true;

@@ -42,6 +42,18 @@
                 <span id="stability-fill"></span>
               </div>
             </div>
+            <div class="constellation-tracker">
+              <div class="tracker-heading">
+                <span>FIRST CONSTELLATION</span>
+                <output id="alignment-count">0 / 3</output>
+              </div>
+              <div class="tracker-notes" aria-label="Required pitches: outer C, middle E, inner G">
+                <span data-constellation-step="0"><small>OUTER</small><strong>C</strong></span>
+                <span data-constellation-step="1"><small>MIDDLE</small><strong>E</strong></span>
+                <span data-constellation-step="2"><small>INNER</small><strong>G</strong></span>
+              </div>
+              <p id="puzzle-message" role="status" aria-live="polite">Tune each ring, then align its star.</p>
+            </div>
           </div>
 
           <button class="pause-button" id="pause-button" type="button" aria-label="Pause game">
@@ -49,7 +61,7 @@
           </button>
 
           <div class="pitch-dock">
-            <span class="pitch-caption">RESONANCE PITCH</span>
+            <span class="pitch-caption" id="pitch-caption">PITCH FOR SELECTED RING</span>
             <div class="pitch-indicators" role="group" aria-label="Choose a musical pitch">
               <button type="button" data-pitch="C" aria-pressed="true">C</button>
               <button type="button" data-pitch="D" aria-pressed="false">D</button>
@@ -145,9 +157,10 @@
             <p class="eyebrow">A MOMENT TO LEARN</p>
             <h2 id="how-to-title">How to play</h2>
             <ol class="instruction-list">
-              <li><span>01</span><p>Drag any of the three engraved rings to turn the planisphere.</p></li>
-              <li><span>02</span><p>Choose a pitch from the glowing indicators along the bottom.</p></li>
-              <li><span>03</span><p>Watch crystal stability and pause whenever you need a moment.</p></li>
+              <li><span>01</span><p>Drag a ring with your mouse or finger to turn the planisphere.</p></li>
+              <li><span>02</span><p>Choose C, E, or G for the outer, middle, and inner rings.</p></li>
+              <li><span>03</span><p>Align each chosen pitch with the star at the top to awaken the portal.</p></li>
+              <li><span>04</span><p>Use 1–3 to select a ring, arrow keys to rotate, and up/down to change pitch.</p></li>
             </ol>
           </div>
         </section>
@@ -170,6 +183,28 @@
               <span>RESTART CHAMBER</span><span class="button-arrow" aria-hidden="true">›</span>
             </button>
             <button class="menu-button" id="return-menu-button" type="button">
+              <span>MAIN MENU</span><span class="button-arrow" aria-hidden="true">›</span>
+            </button>
+          </div>
+        </section>
+
+        <section
+          class="overlay-screen"
+          id="completion-screen"
+          aria-labelledby="completion-title"
+          aria-modal="true"
+          role="dialog"
+          hidden
+        >
+          <div class="menu-panel sub-panel compact-panel completion-panel">
+            <span class="title-mark" aria-hidden="true">✦</span>
+            <p class="eyebrow">CONSTELLATION ALIGNED</p>
+            <h2 id="completion-title">The portal awakens</h2>
+            <p class="completion-copy">The first celestial passage opens. The amphitheater remembers its song.</p>
+            <button class="menu-button primary-button" id="replay-button" type="button">
+              <span>PLAY AGAIN</span>
+            </button>
+            <button class="menu-button" id="complete-menu-button" type="button">
               <span>MAIN MENU</span><span class="button-arrow" aria-hidden="true">›</span>
             </button>
           </div>

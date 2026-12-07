@@ -17,9 +17,9 @@
   const starField = [];
   const particleField = [];
   const planisphereDiscs = [
-    { radius: 0.9, speed: -0.075, velocity: 0, color: "#b8863f", bright: "#f5cf73", pitch: "#ffd66c", glyphs: 12, rotation: 0 },
-    { radius: 0.68, speed: 0.105, velocity: 0, color: "#547b7d", bright: "#8ce0d6", pitch: "#a8fff0", glyphs: 10, rotation: 1.4 },
-    { radius: 0.46, speed: -0.14, velocity: 0, color: "#91663b", bright: "#e5b35e", pitch: "#ffe4a0", glyphs: 8, rotation: 2.8 },
+    { radius: 0.9, speed: -0.075, velocity: 0, color: "#b8863f", bright: "#f5cf73", pitchColor: "#ffd66c", pitch: "C", requiredPitch: "C", glyphs: 12, rotation: 0 },
+    { radius: 0.68, speed: 0.105, velocity: 0, color: "#547b7d", bright: "#8ce0d6", pitchColor: "#a8fff0", pitch: "C", requiredPitch: "E", glyphs: 10, rotation: 1.4 },
+    { radius: 0.46, speed: -0.14, velocity: 0, color: "#91663b", bright: "#e5b35e", pitchColor: "#ffe4a0", pitch: "C", requiredPitch: "G", glyphs: 8, rotation: 2.8 },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
   const overlayScreens = Array.from(document.querySelectorAll(".overlay-screen"));
@@ -32,6 +32,9 @@
   const pauseButton = document.getElementById("pause-button");
   const motionToggle = document.getElementById("motion-toggle");
   const pitchButtons = Array.from(document.querySelectorAll("[data-pitch]"));
+  const constellationSteps = Array.from(document.querySelectorAll("[data-constellation-step]"));
+  const alignmentCountOutput = document.getElementById("alignment-count");
+  const puzzleMessage = document.getElementById("puzzle-message");
   const levels = [
     { name: "The First Resonance", number: "LEVEL I" },
     { name: "The Silver Orbit", number: "LEVEL II" },
@@ -55,6 +58,11 @@
   let currentLevel = 0;
   let activePitch = "C";
   let motionEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let crystalStability = -1;
+  let alignedDiscs = [false, false, false];
+  let portalActivationStarted = false;
+  let portalActivationTimer = 0;
+  let portalActivated = false;
 
   if (!backgroundContext || !particleGlowContext) {
     throw new Error("Unable to create the canvas layers for the background.");
@@ -724,7 +732,7 @@
         const y = geometry.centerY + Math.sin(angle) * radius * geometry.perspective;
         const glowSize = shortSide * 0.044;
         const pulse = 0.62 + (Math.sin(time * 2.4 + pitch + discIndex) + 1) * 0.19;
-        const selectedPitch = pitchNames[pitch % pitchNames.length] === activePitch;
+        const selectedPitch = pitchNames[pitch % pitchNames.length] === disc.pitch;
 
         if (pitch % 3 === 0 || selectedPitch) {
           context.globalAlpha = pulse;
@@ -746,12 +754,82 @@
           0,
           Math.PI * 2,
         );
-        context.fillStyle = selectedPitch ? "#fff3c9" : indicatorGlowSprites[discIndex].coreColor;
+        context.fillStyle = selectedPitch ? "#fff3c9" : disc.pitchColor;
         context.fill();
       }
+
+      const markerY = geometry.centerY - ellipseHeight - trackWidth * 0.6;
+      const markerSize = Math.max(4, shortSide * 0.014);
+      const aligned = alignedDiscs[discIndex];
+      context.save();
+      context.translate(geometry.centerX, markerY);
+      context.rotate(Math.PI / 4);
+      context.globalAlpha = aligned ? 1 : 0.78;
+      context.shadowColor = aligned ? "#8fffea" : disc.bright;
+      context.shadowBlur = aligned ? shortSide * 0.035 : shortSide * 0.012;
+      context.fillStyle = aligned ? "#baffec" : disc.bright;
+      context.fillRect(-markerSize / 2, -markerSize / 2, markerSize, markerSize);
+      context.shadowBlur = 0;
+      context.strokeStyle = "rgba(255, 247, 215, 0.9)";
+      context.lineWidth = 0.8;
+      context.strokeRect(-markerSize / 2, -markerSize / 2, markerSize, markerSize);
+      context.restore();
     });
 
     context.globalAlpha = 1;
+  }
+
+  function drawPortalActivation(context) {
+    if (!portalActivationStarted) return;
+
+    const geometry = getDiscGeometry();
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const progress = motionEnabled ? Math.min(portalActivationTimer / 3.2, 1) : 1;
+    const glowRadius = shortSide * (0.12 + progress * 0.52);
+    const glow = context.createRadialGradient(
+      geometry.centerX,
+      geometry.centerY,
+      0,
+      geometry.centerX,
+      geometry.centerY,
+      glowRadius,
+    );
+    glow.addColorStop(0, `rgba(186, 255, 242, ${0.28 + progress * 0.42})`);
+    glow.addColorStop(0.35, `rgba(77, 212, 224, ${0.16 + progress * 0.22})`);
+    glow.addColorStop(1, "rgba(74, 173, 226, 0)");
+    context.fillStyle = glow;
+    context.fillRect(
+      geometry.centerX - glowRadius,
+      geometry.centerY - glowRadius,
+      glowRadius * 2,
+      glowRadius * 2,
+    );
+
+    context.save();
+    context.translate(geometry.centerX, geometry.centerY);
+    context.strokeStyle = `rgba(191, 255, 233, ${0.28 + progress * 0.5})`;
+    context.lineWidth = Math.max(1, shortSide * 0.003);
+    for (let wave = 0; wave < 3; wave += 1) {
+      const waveProgress = (progress + wave / 3) % 1;
+      const radius = shortSide * (0.08 + waveProgress * 0.48);
+      context.globalAlpha = Math.max(0.12, 1 - waveProgress);
+      context.beginPath();
+      context.ellipse(radius * 0.8, 0, radius, radius * 0.44, 0, 0, Math.PI * 2);
+      context.stroke();
+    }
+
+    context.globalAlpha = 0.5 + progress * 0.5;
+    context.strokeStyle = "rgba(222, 255, 224, 0.75)";
+    for (let ray = 0; ray < 16; ray += 1) {
+      const angle = (ray / 16) * Math.PI * 2;
+      const innerRadius = shortSide * 0.09;
+      const outerRadius = shortSide * (0.16 + progress * 0.3);
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
+      context.lineTo(Math.cos(angle) * outerRadius, Math.sin(angle) * outerRadius);
+      context.stroke();
+    }
+    context.restore();
   }
 
   function findDiscAt(x, y) {
@@ -873,6 +951,9 @@
 
   function setCrystalStability(value) {
     const stability = Math.max(0, Math.min(100, Math.round(value)));
+    if (stability === crystalStability) return;
+
+    crystalStability = stability;
     stabilityValue.textContent = `${stability}%`;
     stabilityMeter.setAttribute("aria-valuenow", String(stability));
     stabilityFill.style.width = `${stability}%`;
@@ -886,6 +967,10 @@
   function showMainMenu() {
     gameMode = "menu";
     gameHud.hidden = true;
+    portalActivationStarted = false;
+    portalActivationTimer = 0;
+    portalActivated = false;
+    alignedDiscs = [false, false, false];
     showOverlay("main-menu");
   }
 
@@ -895,11 +980,23 @@
     }
 
     currentLevel = levelIndex;
+    planisphereDiscs.forEach((disc, index) => {
+      disc.rotation = startingDiscRotations[index];
+      disc.velocity = 0;
+      disc.pitch = "C";
+    });
+    hoveredDiscIndex = -1;
+    alignedDiscs = [false, false, false];
+    portalActivationStarted = false;
+    portalActivationTimer = 0;
+    portalActivated = false;
     gameMode = "playing";
     gameHud.hidden = false;
-    setCrystalStability(100);
+    setCrystalStability(0);
+    selectDisc(0);
     updateLevelHud();
     hideOverlays();
+    updatePuzzleState(0);
     pauseButton.focus({ preventScroll: true });
   }
 
@@ -917,11 +1014,15 @@
   }
 
   function restartGame() {
-    planisphereDiscs.forEach((disc, index) => {
-      disc.rotation = startingDiscRotations[index];
-      disc.velocity = 0;
-    });
     startGame(currentLevel);
+  }
+
+  function syncPitchButtons() {
+    const selectedPitch = planisphereDiscs[selectedDiscIndex].pitch;
+    activePitch = selectedPitch;
+    pitchButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.pitch === selectedPitch));
+    });
   }
 
   function setActivePitch(pitch) {
@@ -930,10 +1031,85 @@
       throw new Error(`Unknown musical pitch: ${pitch}`);
     }
 
+    if (portalActivationStarted) return;
+
+    planisphereDiscs[selectedDiscIndex].pitch = pitch;
     activePitch = pitch;
     pitchButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(button === pitchButton));
     });
+    if (gameMode === "playing") updatePuzzleState(0);
+  }
+
+  function selectDisc(index) {
+    if (!planisphereDiscs[index]) {
+      throw new Error(`Unknown planisphere disc: ${index}`);
+    }
+
+    selectedDiscIndex = index;
+    syncPitchButtons();
+    constellationSteps.forEach((step, stepIndex) => {
+      step.classList.toggle("is-selected", stepIndex === selectedDiscIndex);
+    });
+  }
+
+  function updatePuzzleState(deltaTime) {
+    const tolerance = 0.14;
+    let stabilityTotal = 0;
+    let alignedCount = 0;
+
+    planisphereDiscs.forEach((disc, index) => {
+      const pitchIndex = pitchNames.indexOf(disc.pitch);
+      const targetRotation = -Math.PI / 2 - (pitchIndex / 12) * Math.PI * 2;
+      const error = Math.abs(normalizedAngleDelta(disc.rotation - targetRotation));
+      const pitchMatches = disc.pitch === disc.requiredPitch;
+      alignedDiscs[index] = pitchMatches && error <= tolerance;
+      if (alignedDiscs[index]) alignedCount += 1;
+
+      const pitchWeight = pitchMatches ? 1 : 0.22;
+      stabilityTotal += pitchWeight * (1 - error / Math.PI);
+
+      const step = constellationSteps[index];
+      step.classList.toggle("is-aligned", alignedDiscs[index]);
+      step.setAttribute(
+        "aria-label",
+        `${["Outer", "Middle", "Inner"][index]} ring: ${disc.requiredPitch}, ${alignedDiscs[index] ? "aligned" : "not aligned"}`,
+      );
+    });
+
+    alignmentCountOutput.textContent = `${alignedCount} / 3`;
+    setCrystalStability(
+      alignedCount === planisphereDiscs.length
+        ? 100
+        : (stabilityTotal / planisphereDiscs.length) * 100,
+    );
+
+    if (portalActivationStarted) {
+      portalActivationTimer += deltaTime;
+      if (portalActivationTimer >= 3.2 && !portalActivated) {
+        portalActivated = true;
+        gameMode = "complete";
+        puzzleMessage.textContent = "The constellation is aligned. The portal is open.";
+        showOverlay("completion-screen");
+      }
+      return;
+    }
+
+    if (alignedCount === planisphereDiscs.length) {
+      portalActivationStarted = true;
+      portalActivationTimer = 0;
+      puzzleMessage.textContent = "Harmony found. The portal is awakening...";
+      return;
+    }
+
+    const nextDiscIndex = alignedDiscs.findIndex((isAligned) => !isAligned);
+    const nextDisc = planisphereDiscs[nextDiscIndex];
+    const ringNames = ["outer", "middle", "inner"];
+    if (alignedCount > 0) {
+      puzzleMessage.textContent = `${alignedCount} of 3 aligned. Tune the ${ringNames[nextDiscIndex]} ring to ${nextDisc.requiredPitch}.`;
+    } else {
+      puzzleMessage.textContent = "Set C, E, and G; align each pitch with its star.";
+    }
   }
 
   function initializeGameUi() {
@@ -970,6 +1146,10 @@
     document.getElementById("resume-button").addEventListener("click", resumeGame);
     document.getElementById("restart-button").addEventListener("click", restartGame);
     document.getElementById("return-menu-button").addEventListener("click", showMainMenu);
+    document.getElementById("replay-button").addEventListener("click", () => {
+      startGame(currentLevel);
+    });
+    document.getElementById("complete-menu-button").addEventListener("click", showMainMenu);
     motionToggle.addEventListener("change", () => {
       motionEnabled = motionToggle.checked;
       document.body.classList.toggle("motion-disabled", !motionEnabled);
@@ -981,27 +1161,77 @@
     });
 
     document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      if (gameMode === "playing") {
-        pauseGame();
-      } else if (gameMode === "paused") {
-        resumeGame();
-      } else if (document.getElementById("main-menu").hidden) {
-        showMainMenu();
+      if (event.key === "Escape") {
+        if (gameMode === "playing") {
+          pauseGame();
+        } else if (gameMode === "paused") {
+          resumeGame();
+        } else if (gameMode === "complete") {
+          showMainMenu();
+        } else if (document.getElementById("main-menu").hidden) {
+          showMainMenu();
+        }
+        return;
       }
+
+      if (gameMode !== "playing" || portalActivationStarted) return;
+
+      if (event.key >= "1" && event.key <= "3") {
+        selectDisc(Number(event.key) - 1);
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      const selectedDisc = planisphereDiscs[selectedDiscIndex];
+      if (event.key === "ArrowLeft" || key === "a") {
+        selectedDisc.rotation -= Math.PI / 36;
+      } else if (event.key === "ArrowRight" || key === "d") {
+        selectedDisc.rotation += Math.PI / 36;
+      } else if (event.key === "ArrowUp" || key === "w") {
+        const pitchIndex = pitchNames.indexOf(selectedDisc.pitch);
+        setActivePitch(pitchNames[(pitchIndex + 1) % pitchNames.length]);
+        event.preventDefault();
+        return;
+      } else if (event.key === "ArrowDown" || key === "s") {
+        const pitchIndex = pitchNames.indexOf(selectedDisc.pitch);
+        setActivePitch(pitchNames[(pitchIndex + pitchNames.length - 1) % pitchNames.length]);
+        event.preventDefault();
+        return;
+      } else {
+        return;
+      }
+
+      selectedDisc.velocity = 0;
+      updatePuzzleState(0);
+      event.preventDefault();
     });
   }
 
   function update(deltaTime) {
-    if (gameMode === "paused" || !motionEnabled) return;
+    if (gameMode === "paused" || gameMode === "complete") return;
 
-    planisphereDiscs.forEach((disc, index) => {
-      if (index === activeDiscIndex) return;
+    if (gameMode === "menu") {
+      if (!motionEnabled) return;
+      planisphereDiscs.forEach((disc, index) => {
+        if (index === activeDiscIndex) return;
+        disc.rotation += disc.speed * deltaTime;
+        disc.rotation %= Math.PI * 2;
+      });
+      return;
+    }
 
-      disc.rotation += (disc.speed + disc.velocity) * deltaTime;
-      disc.velocity *= Math.exp(-2.8 * deltaTime);
-      disc.rotation %= Math.PI * 2;
-    });
+    if (gameMode !== "playing") return;
+
+    if (motionEnabled && !portalActivationStarted) {
+      planisphereDiscs.forEach((disc, index) => {
+        if (index === activeDiscIndex) return;
+        disc.rotation += disc.velocity * deltaTime;
+        disc.velocity *= Math.exp(-2.8 * deltaTime);
+        disc.rotation %= Math.PI * 2;
+      });
+    }
+
+    updatePuzzleState(deltaTime);
   }
 
   function render(timestamp) {
@@ -1034,6 +1264,7 @@
 
     context.globalAlpha = 1;
     drawPlanisphere(context, motionEnabled ? timestamp : 0);
+    drawPortalActivation(context);
   }
 
   function frame(timestamp) {
@@ -1058,14 +1289,15 @@
   window.visualViewport?.addEventListener("resize", resizeCanvas);
   canvas.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (portalActivationStarted) return;
 
     const bounds = canvas.getBoundingClientRect();
     const discIndex = findDiscAt(event.clientX - bounds.left, event.clientY - bounds.top);
     if (discIndex === -1) return;
 
+    selectDisc(discIndex);
     activeDiscIndex = discIndex;
     hoveredDiscIndex = discIndex;
-    selectedDiscIndex = discIndex;
     activePointerId = event.pointerId;
     lastPointerAngle = getPointerAngle(event);
     lastPointerTime = event.timeStamp;
@@ -1085,6 +1317,7 @@
       disc.velocity = Math.max(-5, Math.min(5, angleDelta / elapsed));
       lastPointerAngle = angle;
       lastPointerTime = event.timeStamp;
+      if (gameMode === "playing") updatePuzzleState(0);
       return;
     }
 

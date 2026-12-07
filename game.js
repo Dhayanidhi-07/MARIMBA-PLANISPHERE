@@ -43,6 +43,7 @@
   const restartLevelBtn = document.getElementById("restart-level-btn");
   const nextLevelBtn = document.getElementById("next-level-btn");
   const replayLevelBtn = document.getElementById("replay-level-btn");
+  const mainMenuBtn = document.getElementById("main-menu-btn");
   const completionTitle = document.getElementById("completion-title");
   const completionStats = document.getElementById("completion-stats");
   const savedProgressNote = document.getElementById("saved-progress-note");
@@ -291,6 +292,9 @@
   let ampGears = [];
   const resonanceWaves = [];
   let toastTimer = 0;
+  let levelStartTime = 0;
+  let musicalAttempts = 0;
+  let musicalHits = 0;
   const stars = Array.from({ length: 240 }, () => ({
     x: Math.random(),
     y: Math.random(),
@@ -373,6 +377,9 @@
     portalUnlocked = false;
     nearbyMechIdx = -1;
     interactingMechIdx = -1;
+    levelStartTime = performance.now();
+    musicalAttempts = 0;
+    musicalHits = 0;
     hudLevelBadge.textContent = `LEVEL ${currentLevelIdx + 1}`;
     hudLevelName.textContent = lvl.name;
     hudObjectiveText.textContent = lvl.objective;
@@ -419,7 +426,9 @@
     m.pulse = 1;
     const pitch = PITCHES[m.pitchIdx];
     soundEngine.playMarimba(pitch, m.octave, 0.25);
+    musicalAttempts += 1;
     if (pitch === m.target) {
+      musicalHits += 1;
       score += 50;
       crystalBeam.pos *= 0.45;
       crystalBeam.vel = 0;
@@ -615,6 +624,14 @@
     crystalBeam.vel += crystalAccel * dt;
     crystalBeam.pos = Math.max(-0.95, Math.min(0.95, crystalBeam.pos + crystalBeam.vel * dt));
     crystalBeam.stability = Math.max(0, Math.min(100, 100 - Math.abs(crystalBeam.pos) * 85));
+    if (crystalBeam.stability <= 0) {
+      showToast("⚠ Crystal Destabilized! Re-centering beam...");
+      crystalBeam.pos = 0.12;
+      crystalBeam.vel = 0;
+      crystalBeam.angle = 0;
+      crystalBeam.angVel = 0;
+      crystalBeam.stability = 65;
+    }
 
     // 5. Portal Unlock & Level Completion
     const allSolved = mechanisms.every((m) => PITCHES[m.pitchIdx] === m.target);
@@ -629,11 +646,16 @@
       const distPortal = Math.hypot(player.x - lvl.portal.x, player.y - lvl.portal.y);
       if (distPortal < 0.065) {
         score += 300 + Math.round(crystalBeam.stability * 2);
+        const elapsedSec = Math.max(1, Math.round((performance.now() - levelStartTime) / 1000));
+        const accuracy = musicalAttempts > 0 ? Math.round((musicalHits / musicalAttempts) * 100) : 100;
+        const shardsCollected = crystalFragments.filter((f) => f.collected).length;
+        const starsEarned = crystalBeam.stability >= 70 && shardsCollected >= 2 ? 3 : 2;
         writeSave(currentLevelIdx + 1, score);
         gameMode = "complete";
-        completionTitle.textContent = `${lvl.name} Cleared!`;
-        completionStats.textContent = `Score: ${score} · Crystal Stability: ${Math.round(crystalBeam.stability)}%`;
+        completionTitle.textContent = `LEVEL ${currentLevelIdx + 1} COMPLETE · ${lvl.name.toUpperCase()}`;
+        completionStats.textContent = `Score: ${score} · Stability: ${Math.round(crystalBeam.stability)}% · Shards: ${shardsCollected}/${crystalFragments.length} · Accuracy: ${accuracy}% · Time: ${elapsedSec}s · ${"★".repeat(starsEarned)}`;
         nextLevelBtn.hidden = currentLevelIdx >= LEVELS.length - 1;
+        nextLevelBtn.textContent = `CONTINUE TO LEVEL ${currentLevelIdx + 2}`;
         completionScreen.hidden = false;
       }
     }
@@ -768,6 +790,37 @@
       ctx.fill();
       ctx.stroke();
     });
+
+    // 7-Star Sky Constellation above the Amphitheater
+    const skyStars = [
+      { x: 0.24, y: 0.22 },
+      { x: 0.33, y: 0.16 },
+      { x: 0.42, y: 0.24 },
+      { x: 0.50, y: 0.14 },
+      { x: 0.58, y: 0.24 },
+      { x: 0.67, y: 0.16 },
+      { x: 0.76, y: 0.22 },
+    ];
+    const solvedRatio = mechanisms.length
+      ? mechanisms.filter((m) => PITCHES[m.pitchIdx] === m.target).length / mechanisms.length
+      : 0;
+    ctx.save();
+    ctx.strokeStyle = `rgba(245, 207, 115, ${0.18 + solvedRatio * 0.65})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    skyStars.forEach((st, idx) => {
+      if (idx === 0) ctx.moveTo(st.x * viewW, st.y * viewH);
+      else ctx.lineTo(st.x * viewW, st.y * viewH);
+    });
+    ctx.stroke();
+    skyStars.forEach((st, idx) => {
+      const lit = idx / skyStars.length <= solvedRatio;
+      ctx.fillStyle = lit ? "#f5cf73" : "rgba(180, 200, 235, 0.35)";
+      ctx.beginPath();
+      ctx.arc(st.x * viewW, st.y * viewH, lit ? 4 : 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
 
     // Constellation Lines between Solved Mechanisms
     ctx.save();
@@ -1103,6 +1156,17 @@
     initLevel(currentLevelIdx);
     gameMode = "playing";
   });
+
+  if (mainMenuBtn) {
+    mainMenuBtn.addEventListener("click", () => {
+      completionScreen.hidden = true;
+      objectivePanel.hidden = true;
+      topRightControls.hidden = true;
+      contextPanel.hidden = true;
+      titleScreen.hidden = false;
+      gameMode = "title";
+    });
+  }
 
   startGameBtn.addEventListener("click", () => {
     titleScreen.hidden = true;

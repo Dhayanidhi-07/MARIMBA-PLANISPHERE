@@ -33,6 +33,7 @@
   const mobileActions = document.getElementById("mobile-actions");
   const mobileInteractBtn = document.getElementById("mobile-interact-btn");
   const mobileJumpBtn = document.getElementById("mobile-jump-btn");
+  const mobileRunBtn = document.getElementById("mobile-run-btn");
 
   const titleScreen = document.getElementById("title-screen");
   const pauseScreen = document.getElementById("pause-screen");
@@ -249,8 +250,14 @@
   let portalUnlocked = false;
   let portalPulse = 0;
 
-  const keys = { left: false, right: false, jump: false };
+  const keys = { left: false, right: false, jump: false, run: false };
   let joystickInputX = 0;
+
+  const camera = {
+    x: 0,
+    y: 0,
+    worldScale: 1.28, // 28% wider explorable amphitheater
+  };
 
   const player = {
     x: 0.15,
@@ -260,7 +267,13 @@
     w: 24,
     h: 36,
     onGround: false,
+    wasOnGround: false,
     facing: 1,
+    animState: "idle",
+    animTime: 0,
+    landTimer: 0,
+    interactTimer: 0,
+    blinkTimer: 2.5,
   };
 
   const crystalBeam = {
@@ -472,24 +485,30 @@
     const lvl = LEVELS[currentLevelIdx];
 
     // 1. Player Movement & Platform Collisions (locked while tuning a disc)
-    const moveDir = interactingMechIdx >= 0 ? 0 : (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joystickInputX;
+    const rawMove = interactingMechIdx >= 0 ? 0 : (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joystickInputX;
+    const clampedMove = Math.max(-1, Math.min(1, rawMove));
+    const maxSpeed = keys.run ? 0.40 : 0.27;
+    const targetVx = clampedMove * maxSpeed;
+    const accel = player.onGround ? 10 : 6.5;
+    player.vx += (targetVx - player.vx) * Math.min(1, accel * dt);
+    if (Math.abs(clampedMove) > 0.05) player.facing = Math.sign(clampedMove);
+
     if (interactingMechIdx >= 0) {
       const rotInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       if (rotInput !== 0) {
         mechanisms[interactingMechIdx].rotation += rotInput * dt * 2.2;
       }
     }
-    const clampedMove = Math.max(-1, Math.min(1, moveDir));
-    if (Math.abs(clampedMove) > 0.05) player.facing = Math.sign(clampedMove);
-    player.vx = clampedMove * 0.28;
 
-    if (keys.jump && player.onGround) {
-      player.vy = -0.56;
+    if (keys.jump && player.onGround && interactingMechIdx < 0) {
+      player.vy = -0.58;
       player.onGround = false;
+      emitBurst(player.x, player.y + 0.02, "#f5cf73");
     }
 
-    player.vy += 1.35 * dt; // gravity
+    player.vy += 1.38 * dt; // gravity
     const prevY = player.y;
+    player.wasOnGround = player.onGround;
     player.x = Math.max(0.03, Math.min(0.97, player.x + player.vx * dt));
     player.y += player.vy * dt;
     player.onGround = false;
@@ -507,11 +526,54 @@
       }
     });
 
+    if (player.onGround && !player.wasOnGround) {
+      player.landTimer = 0.22;
+      emitBurst(player.x, player.y + footOffset, "rgba(219, 234, 255, 0.7)");
+    }
+
     if (player.y > 0.96) {
       player.x = 0.12;
       player.y = 0.68;
+      player.vx = 0;
       player.vy = 0;
     }
+
+    // Character Animation State
+    player.animTime += dt;
+    if (player.landTimer > 0) player.landTimer = Math.max(0, player.landTimer - dt);
+    if (player.interactTimer > 0) player.interactTimer = Math.max(0, player.interactTimer - dt);
+    player.blinkTimer -= dt;
+    if (player.blinkTimer < -0.14) player.blinkTimer = 2.2 + Math.random() * 2.5;
+
+    if (player.interactTimer > 0 || interactingMechIdx >= 0) {
+      player.animState = "interact";
+    } else if (!player.onGround) {
+      player.animState = player.vy < 0 ? "jump" : "fall";
+    } else if (player.landTimer > 0) {
+      player.animState = "land";
+    } else if (Math.abs(player.vx) > 0.04) {
+      player.animState = keys.run && Math.abs(player.vx) > 0.24 ? "run" : "walk";
+      if (player.animState === "run" && Math.random() < 0.28) {
+        particles.push({
+          x: player.x * viewW,
+          y: (player.y + footOffset) * viewH,
+          vx: -player.facing * (20 + Math.random() * 30),
+          vy: -10 - Math.random() * 20,
+          life: 0.35,
+          maxLife: 0.35,
+          color: "rgba(245, 207, 115, 0.6)",
+        });
+      }
+    } else {
+      player.animState = "idle";
+    }
+
+    // Smooth Side-Scrolling Camera Follow
+    const worldW = viewW * camera.worldScale;
+    const targetCamX = Math.max(0, Math.min(worldW - viewW, player.x * worldW - viewW * 0.5));
+    const targetCamY = Math.max(-24, Math.min(24, (player.y - 0.62) * 40));
+    camera.x += (targetCamX - camera.x) * Math.min(1, dt * 6.5);
+    camera.y += (targetCamY - camera.y) * Math.min(1, dt * 4.5);
 
     // 2. Nearby Mechanism Detection
     nearbyMechIdx = -1;
@@ -858,18 +920,67 @@
     }
     ctx.restore();
 
-    // Player Character
+    // Upgraded Magical Explorer Character
     const plX = player.x * viewW;
     const plY = player.y * viewH;
+    const bob = player.animState === "idle" ? Math.sin(player.animTime * 3) * 2 : 0;
+    const squashY = player.animState === "land" ? 0.85 : player.animState === "jump" ? 1.12 : 1;
+    const legSwing =
+      player.animState === "walk" || player.animState === "run"
+        ? Math.sin(player.animTime * (player.animState === "run" ? 16 : 10)) * 5
+        : 0;
+
     ctx.save();
+    ctx.translate(plX, plY + bob);
+    ctx.scale(player.facing, squashY);
+
+    // Subtle character aura
+    ctx.fillStyle = "rgba(245, 207, 115, 0.14)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Magical backpack
+    ctx.fillStyle = "#3c548a";
+    ctx.fillRect(-13, -6, 6, 14);
+    ctx.fillStyle = "#8ce0d6";
+    ctx.fillRect(-12, -3, 3, 5);
+
+    // Explorer cloak/body
+    ctx.fillStyle = "#243664";
+    ctx.strokeStyle = "#f5cf73";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-8, -8, 16, 20, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated legs
+    ctx.strokeStyle = "#f5cf73";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-3, 12);
+    ctx.lineTo(-3 - legSwing, 18);
+    ctx.moveTo(3, 12);
+    ctx.lineTo(3 + legSwing, 18);
+    ctx.stroke();
+
+    // Golden helmet / headpiece
     ctx.fillStyle = "#f5cf73";
     ctx.beginPath();
-    ctx.roundRect(plX - player.w * 0.5, plY - player.h * 0.5, player.w, player.h, 8);
+    ctx.arc(0, -12, 9, Math.PI, 0);
+    ctx.lineTo(9, -8);
+    ctx.lineTo(-9, -8);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#091224";
-    ctx.beginPath();
-    ctx.arc(plX + player.facing * 4, plY - 6, 3, 0, Math.PI * 2);
-    ctx.fill();
+
+    // Animated blinking eyes
+    if (player.blinkTimer > 0) {
+      ctx.fillStyle = "#9effd8";
+      ctx.beginPath();
+      ctx.arc(3, -8, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
 
     // Particles
@@ -897,6 +1008,7 @@
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = true;
     if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = true;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.run = true;
     if (e.code === "Space" || e.code === "KeyW" || e.code === "ArrowUp") keys.jump = true;
     if (e.code === "KeyE" && gameMode === "playing" && nearbyMechIdx >= 0) {
       if (interactingMechIdx < 0) {
@@ -925,7 +1037,11 @@
   window.addEventListener("keyup", (e) => {
     if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = false;
     if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = false;
-    if (e.code === "Space" || e.code === "KeyW" || e.code === "ArrowUp") keys.jump = false;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.run = false;
+    if (e.code === "Space" || e.code === "KeyW" || e.code === "ArrowUp") {
+      keys.jump = false;
+      if (player.vy < -0.2) player.vy *= 0.55; // variable jump height
+    }
   });
 
   // Mouse click on mechanism to rotate
@@ -1014,6 +1130,10 @@
   });
   mobileJumpBtn.addEventListener("pointerdown", () => { keys.jump = true; });
   mobileJumpBtn.addEventListener("pointerup", () => { keys.jump = false; });
+  if (mobileRunBtn) {
+    mobileRunBtn.addEventListener("pointerdown", () => { keys.run = true; });
+    mobileRunBtn.addEventListener("pointerup", () => { keys.run = false; });
+  }
   mobileInteractBtn.addEventListener("click", () => {
     if (nearbyMechIdx >= 0) rotateMechanism(nearbyMechIdx, 1);
   });

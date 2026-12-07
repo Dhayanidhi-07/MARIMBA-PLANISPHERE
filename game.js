@@ -5889,6 +5889,26 @@
   }
 
   function drawAtmosphericEffects(context, seconds) {
+    // Deep navy, midnight blue, and dark purple atmospheric wash
+    const skyGrad = context.createLinearGradient(0, 0, 0, viewHeight);
+    skyGrad.addColorStop(0, "rgba(4, 8, 22, 0.42)");
+    skyGrad.addColorStop(0.5, "rgba(10, 21, 54, 0.25)");
+    skyGrad.addColorStop(1, "rgba(38, 18, 68, 0.36)");
+    context.fillStyle = skyGrad;
+    context.fillRect(0, 0, viewWidth, viewHeight);
+
+    // Soft golden ambient lighting around the planisphere horizon
+    const goldShift = getParallaxOffset(0.1);
+    const gx = viewWidth * 0.5 + goldShift.x;
+    const gy = viewHeight * 0.52 + goldShift.y;
+    const goldR = Math.max(viewWidth, viewHeight) * 0.48;
+    const goldGrad = context.createRadialGradient(gx, gy, goldR * 0.05, gx, gy, goldR);
+    goldGrad.addColorStop(0, "rgba(245, 207, 115, 0.09)");
+    goldGrad.addColorStop(0.5, "rgba(138, 76, 214, 0.06)");
+    goldGrad.addColorStop(1, "rgba(4, 8, 22, 0)");
+    context.fillStyle = goldGrad;
+    context.fillRect(0, 0, viewWidth, viewHeight);
+
     observatoryNebulae.forEach((cloud) => {
       const shift = getParallaxOffset(cloud.depth);
       const cx = cloud.x * viewWidth + shift.x + Math.sin(seconds * 0.09 + cloud.phase) * 14;

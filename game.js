@@ -1074,7 +1074,9 @@
     const crystalOk = crystalBeam.stability >= crystalThreshold;
     const level2GatesOk =
       currentLevelIdx === 0 ||
-      (sequenceState.completed && silentConductor.defeated);
+      (currentLevelIdx === 1 && sequenceState.completed && silentConductor.defeated) ||
+      (currentLevelIdx === 2 && ancientTelescope.solved && celestialCore.restored && astraeusBoss.defeated) ||
+      currentLevelIdx >= 3;
     if (!portalUnlocked && allSolved && crystalOk && level2GatesOk) {
       portalUnlocked = true;
       soundEngine.playPortalChime();

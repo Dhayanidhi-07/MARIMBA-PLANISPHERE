@@ -1392,14 +1392,14 @@
 
     // 5. Portal Unlock & Level Completion
     const allSolved = mechanisms.every((m) => PITCHES[m.pitchIdx] === m.target);
-    const crystalThreshold = currentLevelIdx >= 3 ? 70 : currentLevelIdx >= 1 ? 60 : 45;
+    const crystalThreshold = currentLevelIdx >= 4 ? 75 : currentLevelIdx >= 3 ? 70 : currentLevelIdx >= 1 ? 60 : 45;
     const crystalOk = crystalBeam.stability >= crystalThreshold;
     const level2GatesOk =
       currentLevelIdx === 0 ||
       (currentLevelIdx === 1 && sequenceState.completed && silentConductor.defeated) ||
       (currentLevelIdx === 2 && ancientTelescope.solved && celestialCore.restored && astraeusBoss.defeated) ||
       (currentLevelIdx === 3 && rhythmEngine.melodyDone && giantMarimba.layer >= 3 && melodiaBoss.defeated) ||
-      currentLevelIdx >= 4;
+      (currentLevelIdx === 4 && planetaryGuardians.awakened && asterionBoss.defeated);
     if (!portalUnlocked && allSolved && crystalOk && level2GatesOk) {
       portalUnlocked = true;
       soundEngine.playPortalChime();

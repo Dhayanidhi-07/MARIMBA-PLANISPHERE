@@ -42,6 +42,15 @@
                 <span id="stability-fill"></span>
               </div>
             </div>
+            <div class="hazard-status" id="hazard-status">
+              <div class="hazard-heading">
+                <span>ACOUSTIC DAMPENERS</span>
+                <output id="hazard-state-label">CLEAR</output>
+              </div>
+              <div class="hazard-meter" aria-hidden="true">
+                <span id="hazard-meter-fill"></span>
+              </div>
+            </div>
             <div class="constellation-tracker" id="puzzle-tracker">
               <div class="tracker-heading">
                 <span>FIRST CONSTELLATION</span>
@@ -109,6 +118,7 @@
                     <span class="disc-swatch" aria-hidden="true"></span>
                     <span class="disc-title"><small>I</small>OUTER</span>
                   </button>
+                  <span class="disc-hazard-pill" data-disc-hazard="0" hidden aria-hidden="true">⚠</span>
                   <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="0" data-disc-pitch="0" aria-label="Strike Outer disc note" title="Strike current note">C</button>
                 </div>
                 <div class="disc-rotate-row">
@@ -127,6 +137,7 @@
                     <span class="disc-swatch" aria-hidden="true"></span>
                     <span class="disc-title"><small>II</small>ORBIT</span>
                   </button>
+                  <span class="disc-hazard-pill" data-disc-hazard="1" hidden aria-hidden="true">⚠</span>
                   <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="1" data-disc-pitch="1" aria-label="Strike Orbit disc note" title="Strike current note">C</button>
                 </div>
                 <div class="disc-rotate-row">
@@ -145,6 +156,7 @@
                     <span class="disc-swatch" aria-hidden="true"></span>
                     <span class="disc-title"><small>III</small>INNER</span>
                   </button>
+                  <span class="disc-hazard-pill" data-disc-hazard="2" hidden aria-hidden="true">⚠</span>
                   <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="2" data-disc-pitch="2" aria-label="Strike Inner disc note" title="Strike current note">C</button>
                 </div>
                 <div class="disc-rotate-row">
@@ -163,6 +175,7 @@
                     <span class="disc-swatch" aria-hidden="true"></span>
                     <span class="disc-title"><small>IV</small>CORE</span>
                   </button>
+                  <span class="disc-hazard-pill" data-disc-hazard="3" hidden aria-hidden="true">⚠</span>
                   <button class="disc-pitch-badge disc-strike-btn" type="button" data-strike-disc="3" data-disc-pitch="3" aria-label="Strike Core disc note" title="Strike current note">C</button>
                 </div>
                 <div class="disc-rotate-row">
@@ -296,7 +309,8 @@
               <li><span>02</span><p>Tune Outer (C), Orbit (E), Inner (G), and Core (B) using the pitch dock, or click a ring's note badge to strike it.</p></li>
               <li><span>03</span><p>Align each ring's glowing pitch indicator with the diamond star at the top in Level I.</p></li>
               <li><span>04</span><p>In Chambers II &amp; III, listen to each harmonic sequence, select the matching disc, and reproduce the notes in order.</p></li>
-              <li><span>05</span><p>Press 1–4 to select a disc, Space to strike its note, ←/→ to rotate, and ↑/↓ to change pitch.</p></li>
+              <li><span>05</span><p>Watch for moving acoustic dampeners: time strikes and alignments between their amber warnings and active silence sweeps.</p></li>
+              <li><span>06</span><p>Press 1–4 to select a disc, Space to strike its note, ←/→ to rotate, and ↑/↓ to change pitch.</p></li>
             </ol>
           </div>
         </section>

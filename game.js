@@ -128,6 +128,7 @@
       lastSlotIndex: -1,
       lastNoteTime: 0,
       lastTickTime: 0,
+      dampenedTimer: 0,
       mechanicalPhase: 0,
       gearRatio: 4.6,
       octave: 6,
@@ -164,6 +165,9 @@
   const stabilityValue = document.getElementById("stability-value");
   const stabilityMeter = document.getElementById("stability-meter");
   const stabilityFill = document.getElementById("stability-fill");
+  const hazardStatus = document.getElementById("hazard-status");
+  const hazardStateLabel = document.getElementById("hazard-state-label");
+  const hazardMeterFill = document.getElementById("hazard-meter-fill");
   const soundToggleButton = document.getElementById("sound-toggle-button");
   const pauseButton = document.getElementById("pause-button");
   const motionToggle = document.getElementById("motion-toggle");
@@ -176,6 +180,7 @@
   const discCards = Array.from(document.querySelectorAll("[data-disc-card]"));
   const discSelectButtons = Array.from(document.querySelectorAll("[data-select-disc]"));
   const discStrikeButtons = Array.from(document.querySelectorAll("[data-strike-disc]"));
+  const discHazardPills = Array.from(document.querySelectorAll("[data-disc-hazard]"));
   const discRotateButtons = Array.from(document.querySelectorAll("[data-rotate-disc]"));
   const discPitchBadges = Array.from(document.querySelectorAll("[data-disc-pitch]"));
   const discAngleOutputs = Array.from(document.querySelectorAll("[data-disc-angle]"));
@@ -261,6 +266,7 @@
   const pitchSemitones = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const indicatorGlowSprites = [];
   const feedbackEffects = [];
+  const acousticDampeners = [];
   const holdButtonTimers = new Map();
   const portalChordTimers = [];
   const sequenceTimers = [];
@@ -295,6 +301,7 @@
   let sequencePlaybackIndex = -1;
   let sequenceErrorIndex = -1;
   let sequenceHintRevealed = false;
+  let globalDisruptionTimer = 0;
   let currentScene = "amphitheater";
   let transitionTargetScene = null;
   let sceneTransitionActive = false;
@@ -623,6 +630,74 @@
       });
     }
 
+    function playHazardWarning(discIndex = 0) {
+      if (!soundEnabled || masterVolume <= 0.001) return;
+      const ctx = ensureContext();
+      const disc = planisphereDiscs[discIndex] || planisphereDiscs[0];
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const output = getOutputNode(ctx, disc.pan);
+      [392, 349.23].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.09);
+        gain.gain.linearRampToValueAtTime(0.045, now + idx * 0.09 + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.14);
+        osc.connect(gain);
+        gain.connect(output);
+        osc.start(now + idx * 0.09);
+        osc.stop(now + idx * 0.09 + 0.16);
+      });
+    }
+
+    function playDampenedThud(discIndex = 0) {
+      if (!soundEnabled || masterVolume <= 0.001) return;
+      const ctx = ensureContext();
+      const disc = planisphereDiscs[discIndex] || planisphereDiscs[0];
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const output = getOutputNode(ctx, disc.pan);
+
+      const thudOsc = ctx.createOscillator();
+      const thudFilter = ctx.createBiquadFilter();
+      const thudGain = ctx.createGain();
+      thudOsc.type = "triangle";
+      thudOsc.frequency.setValueAtTime(145, now);
+      thudOsc.frequency.exponentialRampToValueAtTime(52, now + 0.14);
+      thudFilter.type = "lowpass";
+      thudFilter.frequency.setValueAtTime(240, now);
+      thudGain.gain.setValueAtTime(0.0001, now);
+      thudGain.gain.linearRampToValueAtTime(0.22, now + 0.005);
+      thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+      thudOsc.connect(thudFilter);
+      thudFilter.connect(thudGain);
+      thudGain.connect(output);
+      thudOsc.start(now);
+      thudOsc.stop(now + 0.19);
+
+      if (noiseBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(480, now);
+        filter.Q.value = 1.6;
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.0001, now);
+        nGain.gain.linearRampToValueAtTime(0.11, now + 0.004);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+        src.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(output);
+        src.start(now);
+        src.stop(now + 0.1);
+      }
+    }
+
     function setEnabled(enabled) {
       soundEnabled = Boolean(enabled);
       if (masterGain && audioCtx) {
@@ -662,6 +737,8 @@
       playMechanicalTick,
       playSequenceError,
       playSequenceSuccess,
+      playHazardWarning,
+      playDampenedThud,
       setEnabled,
       setVolume,
       setScene,
@@ -1570,6 +1647,237 @@
     });
   }
 
+  function createLevelDampeners(levelIndex) {
+    acousticDampeners.length = 0;
+    if (levelIndex === 0) {
+      acousticDampeners.push({
+        discIndex: 1,
+        angle: Math.PI * 0.48,
+        angularSpeed: 0.48,
+        arcWidth: 0.28,
+        cycleDuration: 6.4,
+        warningStart: 0.56,
+        activeStart: 0.76,
+        phase: 0.2,
+        state: "dormant",
+        hitFlashTimer: 0,
+      });
+    } else if (levelIndex === 1) {
+      acousticDampeners.push(
+        {
+          discIndex: 0,
+          angle: Math.PI * 0.5,
+          angularSpeed: 0.62,
+          arcWidth: 0.3,
+          cycleDuration: 5.6,
+          warningStart: 0.54,
+          activeStart: 0.74,
+          phase: 0.3,
+          state: "dormant",
+          hitFlashTimer: 0,
+        },
+        {
+          discIndex: 2,
+          angle: -Math.PI * 0.05,
+          angularSpeed: -0.78,
+          arcWidth: 0.32,
+          cycleDuration: 5.6,
+          warningStart: 0.54,
+          activeStart: 0.74,
+          phase: 2.8,
+          state: "dormant",
+          hitFlashTimer: 0,
+        },
+      );
+    } else {
+      acousticDampeners.push(
+        {
+          discIndex: 0,
+          angle: Math.PI * 0.45,
+          angularSpeed: 0.72,
+          arcWidth: 0.32,
+          cycleDuration: 5.0,
+          warningStart: 0.52,
+          activeStart: 0.72,
+          phase: 0.3,
+          state: "dormant",
+          hitFlashTimer: 0,
+        },
+        {
+          discIndex: 1,
+          angle: Math.PI * 0.9,
+          angularSpeed: -0.86,
+          arcWidth: 0.33,
+          cycleDuration: 5.0,
+          warningStart: 0.52,
+          activeStart: 0.72,
+          phase: 1.9,
+          state: "dormant",
+          hitFlashTimer: 0,
+        },
+        {
+          discIndex: 3,
+          angle: 0.2,
+          angularSpeed: 1.02,
+          arcWidth: 0.35,
+          cycleDuration: 5.0,
+          warningStart: 0.52,
+          activeStart: 0.72,
+          phase: 3.4,
+          state: "dormant",
+          hitFlashTimer: 0,
+        },
+      );
+    }
+  }
+
+  function findCollidingDampener(discIndex, targetAngle) {
+    for (let i = 0; i < acousticDampeners.length; i += 1) {
+      const dampener = acousticDampeners[i];
+      if (dampener.discIndex !== discIndex || dampener.state !== "active") continue;
+      if (Math.abs(normalizedAngleDelta(dampener.angle - targetAngle)) <= dampener.arcWidth) {
+        return dampener;
+      }
+    }
+    return null;
+  }
+
+  function getDiscPitchAngle(disc) {
+    const pitchIndex = pitchNames.indexOf(disc.pitch);
+    return disc.rotation + (pitchIndex / 12) * Math.PI * 2;
+  }
+
+  function emitWaveDisruption(discIndex, angle) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return;
+    feedbackEffects.push({
+      type: "disruption",
+      discIndex,
+      angle,
+      age: 0,
+      duration: 0.68,
+    });
+    emitDiscRipple(discIndex, 1.15, "#ff6d87");
+  }
+
+  function handleDampenerDisruption(discIndex, dampener, collisionAngle) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return;
+
+    if (dampener) dampener.hitFlashTimer = 1;
+    disc.dampenedTimer = 0.95;
+    disc.malletStrikeTimer = 0.7;
+    disc.soundingTimer = 0;
+    globalDisruptionTimer = 0.95;
+    soundEngine.playDampenedThud(discIndex);
+    emitWaveDisruption(discIndex, collisionAngle);
+    setCrystalStability(Math.max(12, crystalStability - 8));
+
+    if (currentLevel === 0 && puzzleMessage && !portalActivationStarted) {
+      puzzleMessage.textContent = `Dampener disrupted ${disc.name}! Time alignment between pulses.`;
+    } else if (currentLevel > 0 && sequenceMessage && sequenceMode === "awaiting_input") {
+      sequenceMessage.textContent = `Resonance dampened on Disc ${disc.roman}! Wait for the shroud to clear.`;
+    }
+  }
+
+  function checkPlayerStrikeBlocked(discIndex) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc || portalActivationStarted) return false;
+    if (currentLevel > 0 && sequenceMode === "playing_prompt") return false;
+
+    const topDampener = findCollidingDampener(discIndex, -Math.PI / 2);
+    if (topDampener) {
+      handleDampenerDisruption(discIndex, topDampener, -Math.PI / 2);
+      return true;
+    }
+
+    const pitchAngle = getDiscPitchAngle(disc);
+    const nodeDampener = findCollidingDampener(discIndex, pitchAngle);
+    if (nodeDampener) {
+      handleDampenerDisruption(discIndex, nodeDampener, pitchAngle);
+      return true;
+    }
+
+    return false;
+  }
+
+  function updateDampeners(deltaTime) {
+    if (portalActivationStarted || sequenceMode === "playing_prompt") return;
+
+    acousticDampeners.forEach((dampener) => {
+      dampener.hitFlashTimer = Math.max(0, dampener.hitFlashTimer - deltaTime * 2.2);
+      dampener.angle = (dampener.angle + dampener.angularSpeed * deltaTime) % (Math.PI * 2);
+
+      const prevState = dampener.state;
+      dampener.phase = (dampener.phase + deltaTime) % dampener.cycleDuration;
+      const ratio = dampener.phase / dampener.cycleDuration;
+
+      if (ratio >= dampener.activeStart) {
+        dampener.state = "active";
+      } else if (ratio >= dampener.warningStart) {
+        dampener.state = "warning";
+      } else {
+        dampener.state = "dormant";
+      }
+
+      if (dampener.state === "warning" && prevState !== "warning") {
+        soundEngine.playHazardWarning(dampener.discIndex);
+      }
+
+      if (dampener.state === "active") {
+        const disc = planisphereDiscs[dampener.discIndex];
+        if (!disc || disc.dampenedTimer > 0.15) return;
+
+        const pitchAngle = getDiscPitchAngle(disc);
+        const hitsTop = Math.abs(normalizedAngleDelta(dampener.angle - (-Math.PI / 2))) <= dampener.arcWidth;
+        const hitsNode = Math.abs(normalizedAngleDelta(dampener.angle - pitchAngle)) <= dampener.arcWidth;
+
+        if ((disc.soundingTimer > 0.25 && (hitsTop || hitsNode)) || (currentLevel === 0 && alignedDiscs[dampener.discIndex] && hitsTop)) {
+          handleDampenerDisruption(dampener.discIndex, dampener, hitsTop ? -Math.PI / 2 : pitchAngle);
+          if (currentLevel === 0 && alignedDiscs[dampener.discIndex]) {
+            disc.targetRotation = disc.rotation + (dampener.angularSpeed >= 0 ? 0.22 : -0.22);
+          }
+        }
+      }
+    });
+  }
+
+  function updateHazardHud() {
+    if (!hazardStatus || !hazardStateLabel || !hazardMeterFill) return;
+
+    let highestState = "dormant";
+    let maxRatio = 0;
+
+    acousticDampeners.forEach((d) => {
+      const ratio = d.phase / d.cycleDuration;
+      if (ratio > maxRatio) maxRatio = ratio;
+      if (d.state === "active") highestState = "active";
+      else if (d.state === "warning" && highestState !== "active") highestState = "warning";
+    });
+
+    const isDisrupted = globalDisruptionTimer > 0.05;
+    hazardStatus.classList.toggle("is-warning", !isDisrupted && highestState === "warning");
+    hazardStatus.classList.toggle("is-active", !isDisrupted && highestState === "active");
+    hazardStatus.classList.toggle("is-disrupted", isDisrupted);
+
+    if (portalActivationStarted) {
+      hazardStateLabel.textContent = "SILENCED";
+      hazardMeterFill.style.width = "0%";
+    } else if (isDisrupted) {
+      hazardStateLabel.textContent = "DISRUPTED";
+      hazardMeterFill.style.width = "100%";
+    } else if (highestState === "active") {
+      hazardStateLabel.textContent = "ACTIVE PULSE";
+      hazardMeterFill.style.width = `${Math.round(maxRatio * 100)}%`;
+    } else if (highestState === "warning") {
+      hazardStateLabel.textContent = "WARNING";
+      hazardMeterFill.style.width = `${Math.round(maxRatio * 100)}%`;
+    } else {
+      hazardStateLabel.textContent = "CLEAR";
+      hazardMeterFill.style.width = `${Math.round(maxRatio * 100)}%`;
+    }
+  }
+
   function getTopSlotIndex(disc) {
     const rawSlot = Math.round(((-Math.PI / 2 - disc.rotation) / (Math.PI * 2)) * 12);
     return ((rawSlot % 12) + 12) % 12;
@@ -1577,7 +1885,11 @@
 
   function triggerMalletStrike(discIndex, pitchName, options = {}) {
     const disc = planisphereDiscs[discIndex];
-    if (!disc) return;
+    if (!disc) return false;
+
+    if (!options.bypassDampeners && checkPlayerStrikeBlocked(discIndex)) {
+      return false;
+    }
 
     const velocity = options.velocity ?? 0.78;
     disc.malletStrikeTimer = 1;
@@ -1585,6 +1897,7 @@
     disc.pulseTimer = Math.max(disc.pulseTimer, 0.5 + velocity * 0.45);
     emitDiscRipple(discIndex, 0.45 + velocity * 0.55);
     soundEngine.strikeMarimba(discIndex, pitchName, options);
+    return true;
   }
 
   function checkDiscSlotCrossings(discIndex) {
@@ -1628,6 +1941,7 @@
           centsOffset: 0,
           harmonicShimmer: true,
           withMalletClick: true,
+          bypassDampeners: true,
         });
         pulseDiscCard(index);
       }, index * 135);
@@ -1956,7 +2270,126 @@
         context.shadowBlur = 10;
         context.fillText(effect.label, effect.x, effect.y);
         context.restore();
+      } else if (effect.type === "disruption") {
+        const disc = planisphereDiscs[effect.discIndex];
+        if (!disc) return;
+        const baseRadius = geometry.outerRadius * disc.radius;
+        for (let ring = 0; ring < 2; ring += 1) {
+          const r = baseRadius + shortSide * (0.012 + progress * (0.045 + ring * 0.025));
+          const ry = r * geometry.perspective;
+          context.save();
+          context.globalAlpha = alpha * (0.9 - ring * 0.25);
+          context.strokeStyle = ring === 0 ? "#ff6d87" : "#c796ff";
+          context.lineWidth = Math.max(1.3, shortSide * 0.004);
+          context.beginPath();
+          const span = 0.45 + progress * 0.22;
+          const segments = 10;
+          for (let s = 0; s <= segments; s += 1) {
+            const frac = s / segments;
+            const a = effect.angle - span + frac * span * 2;
+            const jitter = (s % 2 === 0 ? 1 : -1) * shortSide * 0.008 * (1 - progress * 0.4);
+            const px = geometry.centerX + Math.cos(a) * (r + jitter);
+            const py = geometry.centerY + Math.sin(a) * (ry + jitter * geometry.perspective);
+            if (s === 0) context.moveTo(px, py);
+            else context.lineTo(px, py);
+          }
+          context.stroke();
+          context.restore();
+        }
       }
+    });
+  }
+
+  function drawAcousticDampeners(context, geometry, time) {
+    if (gameMode !== "playing" || portalActivationStarted) return;
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const trackWidth = Math.max(3.5, shortSide * 0.0115);
+
+    acousticDampeners.forEach((dampener) => {
+      const disc = planisphereDiscs[dampener.discIndex];
+      if (!disc) return;
+
+      const radius = geometry.outerRadius * disc.radius;
+      const ellipseHeight = radius * geometry.perspective;
+      const startAngle = dampener.angle - dampener.arcWidth;
+      const endAngle = dampener.angle + dampener.arcWidth;
+      const centerX = geometry.centerX + Math.cos(dampener.angle) * radius;
+      const centerY = geometry.centerY + Math.sin(dampener.angle) * ellipseHeight;
+
+      context.save();
+      if (dampener.state === "dormant") {
+        context.globalAlpha = 0.42;
+        context.strokeStyle = "rgba(155, 136, 185, 0.55)";
+        context.lineWidth = trackWidth * 0.65;
+        context.beginPath();
+        context.ellipse(geometry.centerX, geometry.centerY, radius, ellipseHeight, 0, startAngle, endAngle);
+        context.stroke();
+
+        context.fillStyle = "#8f7ba8";
+        context.beginPath();
+        context.arc(centerX, centerY, Math.max(2.5, shortSide * 0.006), 0, Math.PI * 2);
+        context.fill();
+      } else if (dampener.state === "warning") {
+        const pulse = motionEnabled ? 0.6 + (Math.sin(time * 12) + 1) * 0.2 : 0.85;
+        context.globalAlpha = pulse;
+        context.strokeStyle = "#ffc45c";
+        context.shadowColor = "#ffaa33";
+        context.shadowBlur = shortSide * 0.022;
+        context.lineWidth = trackWidth * 0.9;
+        context.beginPath();
+        context.ellipse(geometry.centerX, geometry.centerY, radius, ellipseHeight, 0, startAngle, endAngle);
+        context.stroke();
+
+        const leadDir = dampener.angularSpeed >= 0 ? 1 : -1;
+        const trajStart = leadDir > 0 ? endAngle : startAngle - 0.36;
+        const trajEnd = leadDir > 0 ? endAngle + 0.36 : startAngle;
+        context.shadowBlur = 0;
+        context.setLineDash([4, 4]);
+        context.strokeStyle = "rgba(255, 206, 108, 0.72)";
+        context.lineWidth = 1.4;
+        context.beginPath();
+        context.ellipse(geometry.centerX, geometry.centerY, radius, ellipseHeight, 0, trajStart, trajEnd);
+        context.stroke();
+        context.setLineDash([]);
+
+        drawPitchTag(context, centerX, centerY - Math.max(10, shortSide * 0.02), "!", "#ffe39c", "#ffae42", true);
+      } else {
+        const flash = dampener.hitFlashTimer;
+        context.globalAlpha = 0.92;
+        context.strokeStyle = flash > 0.1 ? "#ff9eb2" : "#301630";
+        context.lineWidth = trackWidth * (1.35 + flash * 0.35);
+        context.beginPath();
+        context.ellipse(geometry.centerX, geometry.centerY, radius, ellipseHeight, 0, startAngle, endAngle);
+        context.stroke();
+
+        context.strokeStyle = flash > 0.1 ? "#ffd0da" : "#ff5c7c";
+        context.shadowColor = "#ff4c70";
+        context.shadowBlur = shortSide * (0.024 + flash * 0.028);
+        context.lineWidth = Math.max(1.6, trackWidth * 0.34);
+        context.beginPath();
+        context.ellipse(geometry.centerX, geometry.centerY, radius, ellipseHeight, 0, startAngle, endAngle);
+        context.stroke();
+
+        // Interference waveform teeth across the active shroud
+        context.shadowBlur = 0;
+        context.strokeStyle = "rgba(255, 166, 190, 0.85)";
+        context.lineWidth = 1.1;
+        for (let t = -3; t <= 3; t += 1) {
+          const a = dampener.angle + (t / 3.5) * dampener.arcWidth;
+          const wave = Math.sin(time * 22 + t * 1.4) * trackWidth * 0.55;
+          const x1 = geometry.centerX + Math.cos(a) * (radius - wave);
+          const y1 = geometry.centerY + Math.sin(a) * (ellipseHeight - wave * geometry.perspective);
+          const x2 = geometry.centerX + Math.cos(a) * (radius + wave);
+          const y2 = geometry.centerY + Math.sin(a) * (ellipseHeight + wave * geometry.perspective);
+          context.beginPath();
+          context.moveTo(x1, y1);
+          context.lineTo(x2, y2);
+          context.stroke();
+        }
+
+        drawPitchTag(context, centerX, centerY - Math.max(11, shortSide * 0.022), "⊘", "#ffd3dc", "#ff5c7c", true);
+      }
+      context.restore();
     });
   }
 
@@ -2282,6 +2715,7 @@
       }
     });
 
+    drawAcousticDampeners(context, geometry, time);
     drawFeedbackEffects(context, geometry);
     context.globalAlpha = 1;
   }
@@ -2487,6 +2921,7 @@
       disc.soundingTimer = 0;
       disc.lastNoteTime = 0;
       disc.lastTickTime = 0;
+      disc.dampenedTimer = 0;
       disc.mechanicalPhase = 0;
       disc.pitch = "C";
       disc.lastSlotIndex = getTopSlotIndex(disc);
@@ -2494,6 +2929,7 @@
     alignedDiscs = [false, false, false, false];
     previousAlignedDiscs = [false, false, false, false];
     feedbackEffects.length = 0;
+    globalDisruptionTimer = 0;
   }
 
   function clearSequenceTimers() {
@@ -2596,6 +3032,7 @@
           velocity: 0.85,
           centsOffset: 0,
           withMalletClick: true,
+          bypassDampeners: true,
         });
         emitFloatingNote(note.disc, note.pitch, "prompt");
         emitPitchSlotBeacon(note.disc, note.pitch);
@@ -2819,6 +3256,7 @@
     if (sequenceTracker) sequenceTracker.hidden = true;
     chamberObjective.hidden = true;
     resetDiscStates();
+    createLevelDampeners(levelIndex);
     hoveredDiscIndex = -1;
     portalActivationStarted = false;
     portalActivationTimer = 0;
@@ -2831,6 +3269,7 @@
     hideOverlays();
     updatePuzzleState(0);
     updateDiscHud();
+    updateHazardHud();
     pauseButton.focus({ preventScroll: true });
   }
 
@@ -2838,6 +3277,7 @@
     soundEngine.unlock();
     currentLevel = levelIndex;
     resetDiscStates();
+    createLevelDampeners(levelIndex);
     selectedDiscIndex = 0;
     portalActivationStarted = false;
     portalActivationTimer = 0;
@@ -2852,6 +3292,7 @@
     selectDisc(0, { silent: true });
     hideOverlays();
     updateDiscHud();
+    updateHazardHud();
 
     if (currentScene === "resonance") {
       soundEngine.setScene("resonance");
@@ -2963,10 +3404,29 @@
         disc.holdDirection !== 0 ||
         index === activeDiscIndex;
 
+      const isDampened = disc.dampenedTimer > 0.05;
+      const hasWarning = acousticDampeners.some(
+        (d) => d.discIndex === index && d.state === "warning",
+      );
+      const hasActiveHazard = acousticDampeners.some(
+        (d) => d.discIndex === index && d.state === "active",
+      );
+      const hazardPill = discHazardPills[index];
+
       card.classList.toggle("is-selected", isSelected);
       card.classList.toggle("is-aligned", isAligned);
       card.classList.toggle("is-rotating", isRotating);
       card.classList.toggle("is-sounding", disc.soundingTimer > 0.05);
+      card.classList.toggle("is-hazard-warning", !isDampened && hasWarning);
+      card.classList.toggle("is-hazard-active", !isDampened && hasActiveHazard);
+      card.classList.toggle("is-dampened", isDampened);
+      if (hazardPill) {
+        const showPill = isDampened || hasWarning || hasActiveHazard;
+        hazardPill.hidden = !showPill;
+        if (showPill) {
+          hazardPill.textContent = isDampened || hasActiveHazard ? "⊘" : "⚠";
+        }
+      }
       if (selectBtn) selectBtn.setAttribute("aria-pressed", String(isSelected));
       if (pitchBadge) pitchBadge.textContent = disc.pitch;
 
@@ -3004,16 +3464,17 @@
     if (!disc || gameMode !== "playing" || portalActivationStarted) return;
 
     selectDisc(discIndex, { silent: true });
-    triggerMalletStrike(discIndex, disc.pitch, {
+    const struck = triggerMalletStrike(discIndex, disc.pitch, {
       velocity: 0.88,
       centsOffset: 0,
       withMalletClick: true,
     });
     pulseDiscCard(discIndex);
-    if (currentLevel > 0) {
+    if (struck && currentLevel > 0) {
       submitSequenceNote(discIndex, disc.pitch);
     }
     updateDiscHud();
+    updateHazardHud();
   }
 
   function setActivePitch(pitch) {
@@ -3028,7 +3489,7 @@
     disc.pitch = pitch;
     activePitch = pitch;
     syncPitchButtons();
-    triggerMalletStrike(selectedDiscIndex, pitch, {
+    const struck = triggerMalletStrike(selectedDiscIndex, pitch, {
       velocity: 0.86,
       centsOffset: (Math.random() - 0.5) * 3,
       withMalletClick: true,
@@ -3037,10 +3498,11 @@
     if (gameMode === "playing") {
       if (currentLevel === 0) {
         updatePuzzleState(0);
-      } else {
+      } else if (struck) {
         submitSequenceNote(selectedDiscIndex, pitch);
       }
       updateDiscHud();
+      updateHazardHud();
     }
   }
 
@@ -3106,7 +3568,8 @@
       const targetRotation = -Math.PI / 2 - (pitchIndex / 12) * Math.PI * 2;
       const error = Math.abs(normalizedAngleDelta(disc.rotation - targetRotation));
       const pitchMatches = disc.pitch === disc.requiredPitch;
-      const nowAligned = pitchMatches && error <= tolerance;
+      const dampened = disc.dampenedTimer > 0.05 || Boolean(findCollidingDampener(index, -Math.PI / 2));
+      const nowAligned = !dampened && pitchMatches && error <= tolerance;
       if (nowAligned && !previousAlignedDiscs[index]) {
         emitAlignBurst(index);
         pulseDiscCard(index);
@@ -3115,6 +3578,7 @@
           centsOffset: 0,
           harmonicShimmer: true,
           withMalletClick: true,
+          bypassDampeners: true,
         });
       }
       previousAlignedDiscs[index] = nowAligned;
@@ -3454,11 +3918,15 @@
 
     if (gameMode !== "playing") return;
 
+    globalDisruptionTimer = Math.max(0, globalDisruptionTimer - deltaTime);
+    updateDampeners(deltaTime);
+
     planisphereDiscs.forEach((disc, index) => {
       disc.pulseTimer = Math.max(0, disc.pulseTimer - deltaTime * 2.4);
       disc.alignFlashTimer = Math.max(0, disc.alignFlashTimer - deltaTime * 1.35);
       disc.malletStrikeTimer = Math.max(0, disc.malletStrikeTimer - deltaTime * 5.2);
       disc.soundingTimer = Math.max(0, disc.soundingTimer - deltaTime * 2.6);
+      disc.dampenedTimer = Math.max(0, disc.dampenedTimer - deltaTime);
 
       if (index === activeDiscIndex || portalActivationStarted) return;
 
@@ -3503,6 +3971,7 @@
 
     if (currentLevel === 0) updatePuzzleState(deltaTime);
     updateDiscHud();
+    updateHazardHud();
   }
 
   function render(timestamp) {

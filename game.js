@@ -55,17 +55,33 @@
   // Web Audio API Marimba Sound Engine
   const soundEngine = {
     ctx: null,
+    masterGain: null,
     enabled: true,
+    volume: 0.75,
     ensure() {
       if (!this.enabled) return null;
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = this.volume;
+          this.masterGain.connect(this.ctx.destination);
+        }
       }
       if (this.ctx && this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
       }
       return this.ctx;
+    },
+    setVolume(v) {
+      this.volume = Math.max(0, Math.min(1, v));
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+      }
+      try {
+        localStorage.setItem("marimba_audio_prefs", JSON.stringify({ enabled: this.enabled, volume: this.volume }));
+      } catch {}
     },
     playMarimba(pitch, octave = 4, volume = 0.25) {
       const ac = this.ensure();
@@ -95,7 +111,7 @@
       osc.connect(gain);
       overtone.connect(overGain);
       overGain.connect(gain);
-      gain.connect(ac.destination);
+      gain.connect(this.masterGain || ac.destination);
 
       osc.start(now);
       overtone.start(now);
@@ -118,7 +134,7 @@
       gain.gain.setValueAtTime(0.08, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
       osc.connect(gain);
-      gain.connect(ac.destination);
+      gain.connect(this.masterGain || ac.destination);
       osc.start(now);
       osc.stop(now + 0.24);
     },
@@ -295,6 +311,11 @@
   let levelStartTime = 0;
   let musicalAttempts = 0;
   let musicalHits = 0;
+  const sequenceState = {
+    target: ["D", "F", "A", "C"],
+    step: 0,
+    completed: false,
+  };
   const stars = Array.from({ length: 240 }, () => ({
     x: Math.random(),
     y: Math.random(),
@@ -380,6 +401,8 @@
     levelStartTime = performance.now();
     musicalAttempts = 0;
     musicalHits = 0;
+    sequenceState.step = 0;
+    sequenceState.completed = false;
     hudLevelBadge.textContent = `LEVEL ${currentLevelIdx + 1}`;
     hudLevelName.textContent = lvl.name;
     hudObjectiveText.textContent = lvl.objective;
@@ -449,9 +472,23 @@
       return;
     }
     m.pulse = 1;
-    soundEngine.playMarimba(PITCHES[m.pitchIdx], m.octave, 0.3);
-    emitBurst(m.x, m.y, "#f5cf73");
-    resonanceWaves.push({ x: m.x, y: m.y, r: 16, alpha: 0.85 });
+    const pitch = PITCHES[m.pitchIdx];
+    soundEngine.playMarimba(pitch, m.octave, 0.3);
+    emitBurst(m.x, m.y, m.color || "#f5cf73");
+    resonanceWaves.push({ x: m.x, y: m.y, r: 16, alpha: 0.85, color: m.color || "#8ce0d6" });
+    if (currentLevelIdx >= 1 && !sequenceState.completed) {
+      if (pitch === sequenceState.target[sequenceState.step]) {
+        sequenceState.step += 1;
+        if (sequenceState.step >= sequenceState.target.length) {
+          sequenceState.completed = true;
+          score += 200;
+          soundEngine.playPortalChime();
+          showToast("✦ 4-Note Resonance Sequence Complete (+200)");
+        }
+      } else {
+        sequenceState.step = 0;
+      }
+    }
   }
 
   function updateHud() {

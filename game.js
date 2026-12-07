@@ -305,6 +305,26 @@
     },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
+  const templePillars = [
+    { x: 0.08, y: 0.56, height: 0.34, width: 0.028, depth: 0.28, color: "245, 207, 115", phase: 0.3 },
+    { x: 0.92, y: 0.54, height: 0.36, width: 0.028, depth: 0.28, color: "140, 224, 214", phase: 1.6 },
+    { x: 0.17, y: 0.44, height: 0.24, width: 0.02, depth: 0.22, color: "200, 180, 255", phase: 2.8 },
+    { x: 0.83, y: 0.42, height: 0.25, width: 0.02, depth: 0.22, color: "255, 158, 199", phase: 4.0 },
+  ];
+  const goldenMachinery = [
+    { x: 0.13, y: 0.22, radius: 0.048, teeth: 12, speed: 0.28, depth: 0.34 },
+    { x: 0.87, y: 0.24, radius: 0.044, teeth: 10, speed: -0.34, depth: 0.34 },
+    { x: 0.14, y: 0.82, radius: 0.036, teeth: 9, speed: -0.42, depth: 0.38 },
+    { x: 0.86, y: 0.84, radius: 0.038, teeth: 11, speed: 0.36, depth: 0.38 },
+  ];
+  const starShowers = Array.from({ length: 6 }, (_, i) => ({
+    x: (i * 0.19 + 0.1) % 1,
+    y: (i * 0.13) % 0.5,
+    length: 0.06 + (i % 3) * 0.025,
+    speed: 0.28 + (i % 4) * 0.07,
+    phase: i * 1.4,
+    depth: 0.14,
+  }));
   const thirdPortalState = {
     started: false,
     progress: 0,
@@ -5326,6 +5346,91 @@
     });
   }
 
+  function drawGrandCelestialTemple(context, seconds) {
+    const minDim = Math.min(viewWidth, viewHeight);
+
+    // 1. Animated Star Showers
+    starShowers.forEach((meteor) => {
+      const shift = getParallaxOffset(meteor.depth);
+      const cycle = (seconds * meteor.speed + meteor.phase) % 3.2;
+      if (cycle > 1.2) return;
+      const progress = cycle / 1.2;
+      const mx = ((meteor.x + progress * 0.28) % 1.1) * viewWidth + shift.x;
+      const my = ((meteor.y + progress * 0.22) % 0.85) * viewHeight + shift.y;
+      const tailLen = meteor.length * minDim;
+      const alpha = Math.sin(progress * Math.PI) * 0.75;
+
+      context.save();
+      const grad = context.createLinearGradient(mx, my, mx - tailLen, my - tailLen * 0.72);
+      grad.addColorStop(0, `rgba(255, 244, 214, ${alpha})`);
+      grad.addColorStop(1, "rgba(164, 224, 255, 0)");
+      context.strokeStyle = grad;
+      context.lineWidth = 1.8;
+      context.beginPath();
+      context.moveTo(mx, my);
+      context.lineTo(mx - tailLen, my - tailLen * 0.72);
+      context.stroke();
+      context.restore();
+    });
+
+    // 2. Illuminated Constellation Pillars
+    templePillars.forEach((pillar) => {
+      const shift = getParallaxOffset(pillar.depth);
+      const px = pillar.x * viewWidth + shift.x;
+      const py = pillar.y * viewHeight + shift.y + Math.sin(seconds * 0.4 + pillar.phase) * 4;
+      const pw = Math.max(12, pillar.width * viewWidth);
+      const ph = pillar.height * viewHeight;
+      const pulse = 0.65 + Math.sin(seconds * 1.4 + pillar.phase) * 0.35;
+
+      context.save();
+      context.fillStyle = "rgba(18, 26, 48, 0.78)";
+      context.strokeStyle = `rgba(${pillar.color}, 0.42)`;
+      context.lineWidth = 1.2;
+      context.fillRect(px - pw * 0.5, py - ph * 0.5, pw, ph);
+      context.strokeRect(px - pw * 0.5, py - ph * 0.5, pw, ph);
+
+      // Glowing constellation rune nodes along the pillar
+      for (let i = 0; i < 3; i += 1) {
+        const ny = py - ph * 0.3 + i * (ph * 0.3);
+        context.fillStyle = `rgba(${pillar.color}, ${0.85 * pulse})`;
+        context.beginPath();
+        context.arc(px, ny, 2.4, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+    });
+
+    // 3. Golden Percussion Machinery
+    goldenMachinery.forEach((gear) => {
+      const shift = getParallaxOffset(gear.depth);
+      const gx = gear.x * viewWidth + shift.x;
+      const gy = gear.y * viewHeight + shift.y;
+      const gr = gear.radius * minDim;
+      const rot = seconds * gear.speed;
+
+      context.save();
+      context.translate(gx, gy);
+      context.rotate(rot);
+      context.strokeStyle = "rgba(245, 207, 115, 0.42)";
+      context.lineWidth = 1.4;
+      context.beginPath();
+      context.arc(0, 0, gr, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.arc(0, 0, gr * 0.55, 0, Math.PI * 2);
+      context.stroke();
+
+      for (let t = 0; t < gear.teeth; t += 1) {
+        const a = (t / gear.teeth) * Math.PI * 2;
+        context.beginPath();
+        context.moveTo(Math.cos(a) * gr * 0.88, Math.sin(a) * gr * 0.88);
+        context.lineTo(Math.cos(a) * gr * 1.14, Math.sin(a) * gr * 1.14);
+        context.stroke();
+      }
+      context.restore();
+    });
+  }
+
   function render(timestamp) {
     if (sceneTransitionActive) {
       context.drawImage(backgroundLayer, 0, 0, viewWidth, viewHeight);
@@ -5363,6 +5468,7 @@
     });
 
     drawObservatoryEnvironment(context, seconds);
+    drawGrandCelestialTemple(context, seconds);
 
     particleField.forEach((particle) => {
       const shift = getParallaxOffset(particle.depth || 0.22);

@@ -305,6 +305,10 @@
     },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
+  const thirdPortalState = {
+    started: false,
+    progress: 0,
+  };
   const precisionWindow = {
     angle: -Math.PI / 2,
     speed: 0.62,
@@ -2704,6 +2708,43 @@
     });
   }
 
+  function updateThirdPortalActivation(deltaTime) {
+    if (currentLevel < 2) return;
+    const allConstellationsRevealed = shatteredConstellationSections.every((s) => s.revealed);
+    if (!thirdPortalState.started && allConstellationsRevealed && beamPhysics.crystalStabilized) {
+      thirdPortalState.started = true;
+      thirdPortalState.progress = 0;
+      soundEngine.playSequenceSuccess(2);
+    }
+    if (thirdPortalState.started && thirdPortalState.progress < 1) {
+      thirdPortalState.progress = Math.min(1, thirdPortalState.progress + deltaTime * 0.45);
+    }
+  }
+
+  function drawThirdPortalActivation(context) {
+    if (!thirdPortalState.started || thirdPortalState.progress <= 0) return;
+    const geometry = getDiscGeometry();
+    const p = thirdPortalState.progress;
+    const r = geometry.outerRadius * (0.35 + p * 0.72);
+    context.save();
+    const grad = context.createRadialGradient(
+      geometry.centerX,
+      geometry.centerY,
+      r * 0.1,
+      geometry.centerX,
+      geometry.centerY,
+      r,
+    );
+    grad.addColorStop(0, `rgba(255, 198, 232, ${0.42 * p})`);
+    grad.addColorStop(0.55, `rgba(140, 224, 214, ${0.26 * p})`);
+    grad.addColorStop(1, "rgba(140, 224, 214, 0)");
+    context.fillStyle = grad;
+    context.beginPath();
+    context.arc(geometry.centerX, geometry.centerY, r, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
   function updatePrecisionMechanics(deltaTime) {
     precisionWindow.angle = (precisionWindow.angle + precisionWindow.speed * deltaTime) % (Math.PI * 2);
     if (precisionWindow.hitTimer > 0) precisionWindow.hitTimer = Math.max(0, precisionWindow.hitTimer - deltaTime);
@@ -3312,16 +3353,23 @@
     });
     beamPhysics.discMomentum = netDiscMomentum;
 
-    const crystalTorque = beamPhysics.crystalPos * 1.35;
-    const counterweightTorque = beamPhysics.counterweightOffset * 1.95;
+    const crystalTorque = beamPhysics.crystalPos * (currentLevel >= 2 ? 1.65 : 1.35);
+    const counterweightTorque = beamPhysics.counterweightOffset * (currentLevel >= 2 ? 2.25 : 1.95);
     const momentumTorque = Math.max(-0.85, Math.min(0.85, netDiscMomentum * 0.16));
-    const springTorque = -beamPhysics.angle * 2.2;
-    const activeTiltTorque = beamPhysics.userTiltInput * 2.1;
+    const envTime = performance.now() / 1000;
+    const environmentalForce =
+      currentLevel >= 2
+        ? Math.sin(envTime * 0.95) * 0.28 + Math.cos(envTime * 1.7) * 0.14
+        : 0;
+    const baseAngleShift = currentLevel >= 2 ? Math.sin(envTime * 0.55) * 0.06 : 0;
+    const springTorque = -(beamPhysics.angle - baseAngleShift) * 2.2;
+    const activeTiltTorque = beamPhysics.userTiltInput * (currentLevel >= 2 ? 2.65 : 2.1);
     const alpha =
       crystalTorque +
       counterweightTorque +
       discWeightTorque +
       momentumTorque +
+      environmentalForce +
       springTorque +
       activeTiltTorque -
       beamPhysics.angularVelocity * 3.5;
@@ -4960,6 +5008,7 @@
     updateCamera(deltaTime, performance.now() / 1000);
     updateConstellationReconstruction(deltaTime);
     updatePrecisionMechanics(deltaTime);
+    updateThirdPortalActivation(deltaTime);
 
     for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {
       activeNetworkLinks[i].timer -= deltaTime;
@@ -5338,6 +5387,7 @@
     if (currentLevel > 0) {
       drawTiltingBalanceBeam(context, motionEnabled ? timestamp : 0);
       drawSecondPortalActivation(context);
+      drawThirdPortalActivation(context);
     } else {
       drawPortalActivation(context);
     }

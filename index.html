@@ -69,20 +69,97 @@
 
     <!-- Title / Start Overlay -->
     <div id="title-screen" class="overlay-screen">
-      <div class="overlay-card">
-        <p class="overlay-kicker">CELESTIAL ADVENTURE PUZZLE</p>
+      <div class="overlay-card menu-card">
+        <p class="overlay-kicker">CELESTIAL ADVENTURE PLATFORMER</p>
         <h1 class="overlay-title">MARIMBA PLANISPHERE</h1>
-        <p class="overlay-subtitle">Traverse floating stone platforms, tune ancient golden marimba mechanisms, balance the fragile crystal, and awaken the sky portals.</p>
+        <p class="overlay-subtitle">A Journey Through Stars, Music &amp; Ancient Mysteries</p>
         <div class="controls-hint">
           <span><strong>A / D</strong> or <strong>Arrows</strong> Move</span>
           <span><strong>Space</strong> Jump</span>
           <span><strong>E</strong> Interact / Strike</span>
           <span><strong>Mouse</strong> Rotate Discs</span>
         </div>
-        <div class="overlay-actions">
-          <button id="start-game-btn" class="primary-btn" type="button">BEGIN JOURNEY</button>
+        <div class="overlay-actions menu-actions">
+          <button id="start-game-btn" class="primary-btn" type="button">CONTINUE</button>
+          <button id="new-game-btn" class="secondary-btn" type="button">NEW GAME</button>
+          <button id="level-select-btn" class="secondary-btn" type="button">LEVEL SELECTION</button>
+          <button id="settings-btn" class="secondary-btn" type="button">SETTINGS</button>
+          <button id="achievements-btn" class="secondary-btn" type="button">ACHIEVEMENTS</button>
+          <button id="credits-btn" class="secondary-btn" type="button">CREDITS</button>
         </div>
         <p id="saved-progress-note" class="saved-note"></p>
+      </div>
+    </div>
+
+    <!-- Level Selection Overlay -->
+    <div id="level-select-screen" class="overlay-screen" hidden>
+      <div class="overlay-card wide-card">
+        <p class="overlay-kicker">PLANISPHERE ATLAS</p>
+        <h2 class="overlay-title">LEVEL SELECTION</h2>
+        <div id="level-select-grid" class="level-select-grid"></div>
+        <div class="overlay-actions">
+          <button id="level-select-back-btn" class="secondary-btn" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Overlay -->
+    <div id="settings-screen" class="overlay-screen" hidden>
+      <div class="overlay-card">
+        <p class="overlay-kicker">SYSTEM &amp; ACCESSIBILITY</p>
+        <h2 class="overlay-title">SETTINGS</h2>
+        <div class="settings-list">
+          <label class="settings-row" for="setting-volume">
+            <span>Master Volume</span>
+            <input id="setting-volume" type="range" min="0" max="100" value="75" />
+          </label>
+          <label class="settings-row" for="setting-mute">
+            <span>Mute Audio</span>
+            <input id="setting-mute" type="checkbox" />
+          </label>
+          <label class="settings-row" for="setting-contrast">
+            <span>High-Contrast UI</span>
+            <input id="setting-contrast" type="checkbox" />
+          </label>
+          <label class="settings-row" for="setting-scale">
+            <span>HUD Scale</span>
+            <select id="setting-scale">
+              <option value="0.9">90%</option>
+              <option value="1" selected>100%</option>
+              <option value="1.1">110%</option>
+              <option value="1.2">120%</option>
+            </select>
+          </label>
+        </div>
+        <div class="overlay-actions">
+          <button id="reset-progress-btn" class="danger-btn" type="button">RESET ALL PROGRESS</button>
+          <button id="settings-back-btn" class="primary-btn" type="button">DONE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Achievements Overlay -->
+    <div id="achievements-screen" class="overlay-screen" hidden>
+      <div class="overlay-card wide-card">
+        <p class="overlay-kicker">CELESTIAL RECORDS</p>
+        <h2 class="overlay-title">ACHIEVEMENTS</h2>
+        <div id="achievements-list" class="achievements-list"></div>
+        <div class="overlay-actions">
+          <button id="achievements-back-btn" class="secondary-btn" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Credits Overlay -->
+    <div id="credits-screen" class="overlay-screen" hidden>
+      <div class="overlay-card">
+        <p class="overlay-kicker">MARIMBA PLANISPHERE</p>
+        <h2 class="overlay-title">CREDITS</h2>
+        <p class="overlay-subtitle">An interactive 2D celestial musical adventure across 5 realms: Forgotten Amphitheater, Resonance Chamber, Shattered Observatory, Symphony Temple, and Grand Celestial Arena.</p>
+        <p class="saved-note">Built with HTML5 Canvas, Web Audio API &amp; Vanilla JavaScript.</p>
+        <div class="overlay-actions">
+          <button id="credits-back-btn" class="secondary-btn" type="button">BACK TO MENU</button>
+        </div>
       </div>
     </div>
 
@@ -94,6 +171,21 @@
         <div class="overlay-actions">
           <button id="resume-game-btn" class="primary-btn" type="button">RESUME</button>
           <button id="restart-level-btn" class="secondary-btn" type="button">RESTART LEVEL</button>
+          <button id="pause-settings-btn" class="secondary-btn" type="button">SETTINGS</button>
+          <button id="pause-menu-btn" class="secondary-btn" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-screen" class="overlay-screen" hidden>
+      <div class="overlay-card">
+        <p class="overlay-kicker">RESONANCE SHATTERED</p>
+        <h2 class="overlay-title">FALLEN IN THE VOID</h2>
+        <p id="gameover-stats" class="overlay-subtitle">The celestial crystal lost its harmony.</p>
+        <div class="overlay-actions">
+          <button id="gameover-retry-btn" class="primary-btn" type="button">RETRY LEVEL</button>
+          <button id="gameover-menu-btn" class="secondary-btn" type="button">MAIN MENU</button>
         </div>
       </div>
     </div>

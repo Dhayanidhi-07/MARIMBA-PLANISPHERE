@@ -70,7 +70,7 @@
         }
       }
       if (this.ctx && this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
+        this.ctx.resume().catch((err) => console.warn("AudioContext resume failed:", err));
       }
       return this.ctx;
     },
@@ -2522,16 +2522,235 @@
     });
   }
 
-  startGameBtn.addEventListener("click", () => {
+  function launchLevel(idx) {
     titleScreen.hidden = true;
+    const lvlScreen = document.getElementById("level-select-screen");
+    if (lvlScreen) lvlScreen.hidden = true;
     objectivePanel.hidden = false;
     topRightControls.hidden = false;
     if ("ontouchstart" in window || window.innerWidth <= 820) {
       mobileJoystick.hidden = false;
       mobileActions.hidden = false;
     }
-    initLevel(0);
+    initLevel(idx);
     gameMode = "playing";
+  }
+
+  startGameBtn.addEventListener("click", () => {
+    const s = loadSave();
+    launchLevel(Math.min(4, s.unlockedLevel || 0));
+  });
+
+  const newGameBtn = document.getElementById("new-game-btn");
+  if (newGameBtn) {
+    newGameBtn.addEventListener("click", () => {
+      const s = loadSave();
+      if ((s.highScore > 0 || s.unlockedLevel > 0) && !window.confirm("Start a new game from Level 1? Your saved high score and unlocked levels will remain unless you reset them in Settings.")) {
+        return;
+      }
+      launchLevel(0);
+    });
+  }
+
+  // Phase 30: Level Selection, Settings, Achievements, Credits & Pause Navigation
+  const levelSelectScreen = document.getElementById("level-select-screen");
+  const levelSelectBtn = document.getElementById("level-select-btn");
+  const levelSelectGrid = document.getElementById("level-select-grid");
+  const levelSelectBackBtn = document.getElementById("level-select-back-btn");
+  const LEVEL_NAMES = [
+    "1. Forgotten Amphitheater",
+    "2. Resonance Chamber",
+    "3. Shattered Observatory",
+    "4. Symphony Temple",
+    "5. Grand Celestial Arena"
+  ];
+  if (levelSelectBtn && levelSelectScreen && levelSelectGrid) {
+    levelSelectBtn.addEventListener("click", () => {
+      const s = loadSave();
+      const maxUnlocked = Math.min(4, s.unlockedLevel || 0);
+      levelSelectGrid.innerHTML = "";
+      LEVEL_NAMES.forEach((name, idx) => {
+        const unlocked = idx <= maxUnlocked;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `level-card${unlocked ? "" : " is-locked"}`;
+        card.disabled = !unlocked;
+        card.innerHTML = `<span class="level-card-title">${name}</span><span class="level-card-meta">${unlocked ? "Unlocked · Click to Play" : "Locked"}</span>`;
+        if (unlocked) card.addEventListener("click", () => launchLevel(idx));
+        levelSelectGrid.appendChild(card);
+      });
+      titleScreen.hidden = true;
+      levelSelectScreen.hidden = false;
+    });
+  }
+  if (levelSelectBackBtn && levelSelectScreen) {
+    levelSelectBackBtn.addEventListener("click", () => {
+      levelSelectScreen.hidden = true;
+      titleScreen.hidden = false;
+    });
+  }
+
+  const settingsScreen = document.getElementById("settings-screen");
+  const settingsBtn = document.getElementById("settings-btn");
+  const pauseSettingsBtn = document.getElementById("pause-settings-btn");
+  const settingsBackBtn = document.getElementById("settings-back-btn");
+  const settingVolume = document.getElementById("setting-volume");
+  const settingMute = document.getElementById("setting-mute");
+  const settingContrast = document.getElementById("setting-contrast");
+  const settingScale = document.getElementById("setting-scale");
+  const resetProgressBtn = document.getElementById("reset-progress-btn");
+  let settingsReturnToPause = false;
+
+  function applyUiSettings(prefs) {
+    document.body.classList.toggle("high-contrast", Boolean(prefs.highContrast));
+    const scale = Number(prefs.uiScale) || 1;
+    if (objectivePanel) objectivePanel.style.transform = `scale(${scale})`;
+    if (objectivePanel) objectivePanel.style.transformOrigin = "top left";
+  }
+
+  function loadUiSettings() {
+    try {
+      const raw = localStorage.getItem("marimba_planisphere_settings");
+      return raw ? JSON.parse(raw) : { highContrast: false, uiScale: 1 };
+    } catch (err) {
+      console.warn("Failed to load UI settings:", err);
+      return { highContrast: false, uiScale: 1 };
+    }
+  }
+
+  function saveUiSettings(prefs) {
+    try {
+      localStorage.setItem("marimba_planisphere_settings", JSON.stringify(prefs));
+    } catch (err) {
+      console.warn("Failed to save UI settings:", err);
+    }
+  }
+
+  const uiPrefs = loadUiSettings();
+  applyUiSettings(uiPrefs);
+
+  function openSettings(fromPause) {
+    settingsReturnToPause = fromPause;
+    if (settingVolume) settingVolume.value = Math.round((soundEngine.volume ?? 0.75) * 100);
+    if (settingMute) settingMute.checked = !soundEngine.enabled;
+    if (settingContrast) settingContrast.checked = Boolean(uiPrefs.highContrast);
+    if (settingScale) settingScale.value = String(uiPrefs.uiScale || 1);
+    titleScreen.hidden = true;
+    pauseScreen.hidden = true;
+    settingsScreen.hidden = false;
+  }
+
+  if (settingsBtn && settingsScreen) settingsBtn.addEventListener("click", () => openSettings(false));
+  if (pauseSettingsBtn && settingsScreen) pauseSettingsBtn.addEventListener("click", () => openSettings(true));
+  if (settingsBackBtn && settingsScreen) {
+    settingsBackBtn.addEventListener("click", () => {
+      settingsScreen.hidden = true;
+      if (settingsReturnToPause) pauseScreen.hidden = false;
+      else titleScreen.hidden = false;
+    });
+  }
+  if (settingVolume) {
+    settingVolume.addEventListener("input", () => {
+      soundEngine.volume = Number(settingVolume.value) / 100;
+      if (soundEngine.masterGain) soundEngine.masterGain.gain.value = soundEngine.volume;
+      soundEngine.savePrefs();
+    });
+  }
+  if (settingMute) {
+    settingMute.addEventListener("change", () => {
+      soundEngine.enabled = !settingMute.checked;
+      soundToggleBtn.textContent = soundEngine.enabled ? "🔊" : "🔇";
+      soundEngine.savePrefs();
+    });
+  }
+  if (settingContrast) {
+    settingContrast.addEventListener("change", () => {
+      uiPrefs.highContrast = settingContrast.checked;
+      applyUiSettings(uiPrefs);
+      saveUiSettings(uiPrefs);
+    });
+  }
+  if (settingScale) {
+    settingScale.addEventListener("change", () => {
+      uiPrefs.uiScale = Number(settingScale.value) || 1;
+      applyUiSettings(uiPrefs);
+      saveUiSettings(uiPrefs);
+    });
+  }
+  if (resetProgressBtn) {
+    resetProgressBtn.addEventListener("click", () => {
+      if (!window.confirm("Reset all saved progress, unlocked levels, and high scores? This cannot be undone.")) return;
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        savedProgressNote.textContent = "";
+        window.alert("All saved progress has been reset.");
+      } catch (err) {
+        console.warn("Failed to reset progress:", err);
+      }
+    });
+  }
+
+  const achievementsScreen = document.getElementById("achievements-screen");
+  const achievementsBtn = document.getElementById("achievements-btn");
+  const achievementsList = document.getElementById("achievements-list");
+  const achievementsBackBtn = document.getElementById("achievements-back-btn");
+  if (achievementsBtn && achievementsScreen && achievementsList) {
+    achievementsBtn.addEventListener("click", () => {
+      const s = loadSave();
+      const unlocked = s.unlockedLevel || 0;
+      const items = [
+        { name: "First Resonance", desc: "Complete Level 1: Forgotten Amphitheater", done: unlocked >= 1 },
+        { name: "Silent Conductor Vanquished", desc: "Complete Level 2: Resonance Chamber", done: unlocked >= 2 },
+        { name: "Observatory Restored", desc: "Complete Level 3: Shattered Observatory", done: unlocked >= 3 },
+        { name: "Melodia's Symphony", desc: "Complete Level 4: Symphony Temple", done: unlocked >= 4 },
+        { name: "Grand Celestial Finale", desc: "Awaken the Last Celestial Symphony in Level 5", done: Boolean(s.gameCompleted || s.highScore >= 5000) }
+      ];
+      achievementsList.innerHTML = items.map((a) => `<div class="achievement-item${a.done ? "" : " is-locked"}"><div class="achievement-name">${a.done ? "★ " : "☆ "}${a.name}</div><div class="achievement-desc">${a.desc}</div></div>`).join("");
+      titleScreen.hidden = true;
+      achievementsScreen.hidden = false;
+    });
+  }
+  if (achievementsBackBtn && achievementsScreen) {
+    achievementsBackBtn.addEventListener("click", () => {
+      achievementsScreen.hidden = true;
+      titleScreen.hidden = false;
+    });
+  }
+
+  const creditsScreen = document.getElementById("credits-screen");
+  const creditsBtn = document.getElementById("credits-btn");
+  const creditsBackBtn = document.getElementById("credits-back-btn");
+  if (creditsBtn && creditsScreen) {
+    creditsBtn.addEventListener("click", () => {
+      titleScreen.hidden = true;
+      creditsScreen.hidden = false;
+    });
+  }
+  if (creditsBackBtn && creditsScreen) {
+    creditsBackBtn.addEventListener("click", () => {
+      creditsScreen.hidden = true;
+      titleScreen.hidden = false;
+    });
+  }
+
+  const pauseMenuBtn = document.getElementById("pause-menu-btn");
+  if (pauseMenuBtn) {
+    pauseMenuBtn.addEventListener("click", () => {
+      pauseScreen.hidden = true;
+      objectivePanel.hidden = true;
+      topRightControls.hidden = true;
+      mobileJoystick.hidden = true;
+      mobileActions.hidden = true;
+      titleScreen.hidden = false;
+      gameMode = "title";
+    });
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && gameMode === "playing") {
+      gameMode = "paused";
+      pauseScreen.hidden = false;
+    }
   });
 
   // Mobile Virtual Joystick & Buttons

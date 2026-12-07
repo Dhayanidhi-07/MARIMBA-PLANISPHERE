@@ -335,6 +335,38 @@
       glyphs: 4,
       rotation: 0.9,
     },
+    {
+      id: "ether",
+      name: "Ether",
+      roman: "VII",
+      radius: 0.08,
+      speed: -0.28,
+      velocity: 0,
+      targetRotation: null,
+      holdDirection: 0,
+      pulseTimer: 0,
+      alignFlashTimer: 0,
+      malletStrikeTimer: 0,
+      soundingTimer: 0,
+      lastSlotIndex: -1,
+      lastNoteTime: 0,
+      lastTickTime: 0,
+      dampenedTimer: 0,
+      mechanicalPhase: 0,
+      gearRatio: -7.1,
+      octave: 7,
+      timbre: "celesta",
+      pan: 0.0,
+      malletHardness: 0.42,
+      sustain: 1.35,
+      color: "#8f7a44",
+      bright: "#ffe08c",
+      pitchColor: "#fff4d4",
+      pitch: "C",
+      requiredPitch: "F#",
+      glyphs: 3,
+      rotation: 2.1,
+    },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
   const templePillars = [
@@ -500,6 +532,12 @@
     [
       { target: 4, ratio: 0.45 },
       { target: 1, ratio: -0.3 },
+      { target: 6, ratio: -0.85 },
+    ],
+    [
+      { target: 5, ratio: 0.55 },
+      { target: 2, ratio: -0.35 },
+      { target: 0, ratio: 0.2 },
     ],
   ];
   const overlayScreens = Array.from(document.querySelectorAll(".overlay-screen"));
@@ -3616,7 +3654,7 @@
   function updateBeamPhysics(deltaTime) {
     if (currentLevel === 0 || secondPortalStarted) return;
 
-    const inertiaWeights = [1.3, 1.0, 0.78, 0.58, 0.42, 0.3];
+    const inertiaWeights = [1.3, 1.0, 0.78, 0.58, 0.42, 0.3, 0.22];
     let netDiscMomentum = 0;
     let discWeightTorque = 0;
     planisphereDiscs.forEach((disc, idx) => {

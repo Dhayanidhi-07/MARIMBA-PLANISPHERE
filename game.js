@@ -271,8 +271,59 @@
       glyphs: 6,
       rotation: 4.2,
     },
+    {
+      id: "apex",
+      name: "Apex",
+      roman: "V",
+      radius: 0.22,
+      speed: -0.19,
+      velocity: 0,
+      targetRotation: null,
+      holdDirection: 0,
+      pulseTimer: 0,
+      alignFlashTimer: 0,
+      malletStrikeTimer: 0,
+      soundingTimer: 0,
+      lastSlotIndex: -1,
+      lastNoteTime: 0,
+      lastTickTime: 0,
+      dampenedTimer: 0,
+      mechanicalPhase: 0,
+      gearRatio: -5.4,
+      octave: 6,
+      timbre: "crystal",
+      pan: 0.32,
+      malletHardness: 0.5,
+      sustain: 1.15,
+      color: "#8a4d6d",
+      bright: "#ff9ec7",
+      pitchColor: "#ffd6e9",
+      pitch: "C",
+      requiredPitch: "D",
+      glyphs: 5,
+      rotation: 5.1,
+    },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
+  const discCouplingRules = [
+    [{ target: 1, ratio: -0.5 }],
+    [
+      { target: 0, ratio: -0.35 },
+      { target: 2, ratio: 0.5 },
+    ],
+    [
+      { target: 1, ratio: 0.4 },
+      { target: 3, ratio: -0.6 },
+    ],
+    [
+      { target: 2, ratio: -0.45 },
+      { target: 4, ratio: 0.75 },
+    ],
+    [
+      { target: 3, ratio: 0.5 },
+      { target: 0, ratio: -0.25 },
+    ],
+  ];
   const overlayScreens = Array.from(document.querySelectorAll(".overlay-screen"));
   const gameHud = document.getElementById("game-hud");
   const puzzleTracker = document.getElementById("puzzle-tracker");
@@ -2923,7 +2974,7 @@
   function updateBeamPhysics(deltaTime) {
     if (currentLevel === 0 || secondPortalStarted) return;
 
-    const inertiaWeights = [1.3, 1.0, 0.75, 0.55];
+    const inertiaWeights = [1.3, 1.0, 0.78, 0.58, 0.42];
     let netDiscMomentum = 0;
     let discWeightTorque = 0;
     planisphereDiscs.forEach((disc, idx) => {
@@ -4123,6 +4174,26 @@
     updateDiscHud();
   }
 
+  function applyInterconnectedRotation(sourceIndex, deltaAngle) {
+    const rules = discCouplingRules[sourceIndex];
+    if (!rules || !rules.length) return;
+    rules.forEach(({ target, ratio }) => {
+      const neighbor = planisphereDiscs[target];
+      if (!neighbor) return;
+      const coupledDelta = deltaAngle * ratio;
+      if (!motionEnabled) {
+        neighbor.rotation += coupledDelta;
+        neighbor.targetRotation = null;
+        neighbor.velocity = 0;
+        checkDiscSlotCrossings(target);
+      } else {
+        const base = neighbor.targetRotation !== null ? neighbor.targetRotation : neighbor.rotation;
+        neighbor.targetRotation = base + coupledDelta;
+      }
+      neighbor.pulseTimer = Math.max(neighbor.pulseTimer, 0.25);
+    });
+  }
+
   function stepDiscRotation(discIndex, direction, stepAngle = Math.PI / 12) {
     const disc = planisphereDiscs[discIndex];
     if (!disc || gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
@@ -4138,6 +4209,7 @@
       const baseAngle = disc.targetRotation !== null ? disc.targetRotation : disc.rotation;
       disc.targetRotation = baseAngle + delta;
     }
+    applyInterconnectedRotation(discIndex, delta);
     soundEngine.playMechanicalTick(discIndex, 0.6);
     triggerMalletStrike(discIndex, disc.pitch, {
       velocity: 0.62,

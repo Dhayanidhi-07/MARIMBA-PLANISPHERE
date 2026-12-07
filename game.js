@@ -183,27 +183,27 @@
       portal: { x: 0.88, y: 0.72 },
     },
     {
-      name: "Shattered Constellation",
-      objective: "Reconstruct the 5-star constellation and stabilize the fragile crystal.",
+      name: "The Shattered Observatory",
+      objective: "Explore the Shattered Observatory and reach the Ancient Telescope.",
       targets: ["C", "E", "G", "B", "D"],
       dampeners: 2,
       envForce: 0.20,
       platforms: [
-        { x: 0.06, y: 0.82, w: 0.88, h: 0.04 },
-        { x: 0.10, y: 0.64, w: 0.16, h: 0.03 },
-        { x: 0.30, y: 0.52, w: 0.16, h: 0.03 },
-        { x: 0.50, y: 0.40, w: 0.16, h: 0.03 },
-        { x: 0.70, y: 0.52, w: 0.16, h: 0.03 },
-        { x: 0.78, y: 0.68, w: 0.16, h: 0.03 },
+        { x: 0.05, y: 0.80, w: 0.18, h: 0.04 },
+        { x: 0.25, y: 0.70, w: 0.14, h: 0.03 },
+        { x: 0.42, y: 0.58, w: 0.16, h: 0.03 },
+        { x: 0.60, y: 0.46, w: 0.14, h: 0.03 },
+        { x: 0.76, y: 0.58, w: 0.16, h: 0.03 },
+        { x: 0.84, y: 0.76, w: 0.14, h: 0.04 },
       ],
       mechanisms: [
-        { x: 0.18, y: 0.58, target: "C", octave: 4 },
-        { x: 0.38, y: 0.46, target: "E", octave: 4 },
-        { x: 0.58, y: 0.34, target: "G", octave: 5 },
-        { x: 0.78, y: 0.46, target: "B", octave: 5 },
-        { x: 0.86, y: 0.62, target: "D", octave: 5 },
+        { x: 0.14, y: 0.74, name: "Observatory Disc", color: "#8ce0d6", target: "C", octave: 4 },
+        { x: 0.32, y: 0.64, name: "Bridge Disc", color: "#c8b4ff", target: "E", octave: 4 },
+        { x: 0.50, y: 0.52, name: "Garden Disc", color: "#9effd8", target: "G", octave: 5 },
+        { x: 0.67, y: 0.40, name: "Ring Disc", color: "#f5cf73", target: "B", octave: 5 },
+        { x: 0.84, y: 0.52, name: "Telescope Disc", color: "#a4e0ff", target: "D", octave: 5 },
       ],
-      portal: { x: 0.14, y: 0.74 },
+      portal: { x: 0.90, y: 0.70 },
     },
     {
       name: "Symphony of Falling Stars",
@@ -406,12 +406,27 @@
       phase: i * 1.7,
     }));
 
-    crystalFragments = [
-      { x: 0.20, y: 0.50, collected: false, phase: 0.3 },
-      { x: 0.44, y: 0.38, collected: false, phase: 1.4 },
-      { x: 0.68, y: 0.46, collected: false, phase: 2.5 },
-      { x: 0.52, y: 0.68, collected: false, phase: 3.6 },
-    ];
+    crystalFragments = currentLevelIdx === 2
+      ? [
+          { x: 0.10, y: 0.72, collected: false, phase: 0.2 },
+          { x: 0.18, y: 0.72, collected: false, phase: 0.7 },
+          { x: 0.27, y: 0.62, collected: false, phase: 1.2 },
+          { x: 0.35, y: 0.62, collected: false, phase: 1.7 },
+          { x: 0.45, y: 0.50, collected: false, phase: 2.2 },
+          { x: 0.53, y: 0.50, collected: false, phase: 2.7 },
+          { x: 0.62, y: 0.38, collected: false, phase: 3.2 },
+          { x: 0.70, y: 0.38, collected: false, phase: 3.7 },
+          { x: 0.79, y: 0.50, collected: false, phase: 4.2 },
+          { x: 0.87, y: 0.50, collected: false, phase: 4.7 },
+          { x: 0.86, y: 0.68, collected: false, phase: 5.2 },
+          { x: 0.92, y: 0.68, collected: false, phase: 5.7 },
+        ]
+      : [
+          { x: 0.20, y: 0.50, collected: false, phase: 0.3 },
+          { x: 0.44, y: 0.38, collected: false, phase: 1.4 },
+          { x: 0.68, y: 0.46, collected: false, phase: 2.5 },
+          { x: 0.52, y: 0.68, collected: false, phase: 3.6 },
+        ];
 
     ampGears = [
       { x: 0.12, y: 0.34, r: 34, teeth: 10, speed: 0.45, glow: 0 },

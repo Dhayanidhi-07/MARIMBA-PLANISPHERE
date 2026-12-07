@@ -330,6 +330,18 @@
   };
   let gravityMode = "NORMAL"; // NORMAL | LOW | REVERSE
   let gravityCrystals = [];
+  const asterionBoss = {
+    active: false,
+    x: 0.50,
+    y: 0.24,
+    health: 100,
+    defeated: false,
+    coreExposed: false,
+    counterSeq: ["D", "F", "A", "D", "F", "A"],
+    counterStep: 0,
+    attackTimer: 2.2,
+    projectiles: [],
+  };
   const planetaryGuardians = {
     active: false,
     cosmicEnergy: 0,
@@ -590,6 +602,14 @@
     melodiaBoss.attackTimer = 2.5;
     melodiaBoss.projectiles = [];
 
+    asterionBoss.active = currentLevelIdx === 4;
+    asterionBoss.health = 100;
+    asterionBoss.defeated = false;
+    asterionBoss.coreExposed = false;
+    asterionBoss.counterStep = 0;
+    asterionBoss.attackTimer = 2.2;
+    asterionBoss.projectiles = [];
+
     planetaryGuardians.active = currentLevelIdx === 4;
     planetaryGuardians.cosmicEnergy = 0;
     planetaryGuardians.awakened = false;
@@ -786,6 +806,14 @@
     melodiaBoss.counterStep = 0;
     melodiaBoss.attackTimer = 2.5;
     melodiaBoss.projectiles = [];
+
+    asterionBoss.active = currentLevelIdx === 4;
+    asterionBoss.health = 100;
+    asterionBoss.defeated = false;
+    asterionBoss.coreExposed = false;
+    asterionBoss.counterStep = 0;
+    asterionBoss.attackTimer = 2.2;
+    asterionBoss.projectiles = [];
 
     planetaryGuardians.active = currentLevelIdx === 4;
     planetaryGuardians.cosmicEnergy = 0;
@@ -1211,6 +1239,14 @@
     melodiaBoss.attackTimer = 2.5;
     melodiaBoss.projectiles = [];
 
+    asterionBoss.active = currentLevelIdx === 4;
+    asterionBoss.health = 100;
+    asterionBoss.defeated = false;
+    asterionBoss.coreExposed = false;
+    asterionBoss.counterStep = 0;
+    asterionBoss.attackTimer = 2.2;
+    asterionBoss.projectiles = [];
+
     planetaryGuardians.active = currentLevelIdx === 4;
     planetaryGuardians.cosmicEnergy = 0;
     planetaryGuardians.awakened = false;
@@ -1285,6 +1321,14 @@
             melodiaBoss.health = 100;
             melodiaBoss.projectiles = [];
 
+    asterionBoss.active = currentLevelIdx === 4;
+    asterionBoss.health = 100;
+    asterionBoss.defeated = false;
+    asterionBoss.coreExposed = false;
+    asterionBoss.counterStep = 0;
+    asterionBoss.attackTimer = 2.2;
+    asterionBoss.projectiles = [];
+
     planetaryGuardians.active = currentLevelIdx === 4;
     planetaryGuardians.cosmicEnergy = 0;
     planetaryGuardians.awakened = false;
@@ -1301,6 +1345,47 @@
         }
         if (pr.x < 0 || pr.x > 1 || pr.y < 0 || pr.y > 1) {
           melodiaBoss.projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // Asterion Boss AI & Cosmic Projectiles (Level 5)
+    if (asterionBoss.active && !asterionBoss.defeated) {
+      asterionBoss.attackTimer -= dt;
+      if (asterionBoss.attackTimer <= 0) {
+        asterionBoss.attackTimer = asterionBoss.health > 50 ? 2.2 : 1.6;
+        const dx = player.x - asterionBoss.x;
+        const dy = player.y - asterionBoss.y;
+        const len = Math.max(0.01, Math.hypot(dx, dy));
+        asterionBoss.projectiles.push({
+          x: asterionBoss.x,
+          y: asterionBoss.y,
+          vx: (dx / len) * 0.30,
+          vy: (dy / len) * 0.30,
+        });
+      }
+      for (let i = asterionBoss.projectiles.length - 1; i >= 0; i -= 1) {
+        const pr = asterionBoss.projectiles[i];
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        if (Math.hypot(player.x - pr.x, player.y - pr.y) < 0.04 && player.invulnTimer <= 0) {
+          player.invulnTimer = 1.0;
+          player.hp = Math.max(0, player.hp - 1);
+          soundEngine.playDampenBuzz();
+          showToast(`⚠ Asterion Hit! HP: ${player.hp}/3`);
+          asterionBoss.projectiles.splice(i, 1);
+          if (player.hp <= 0) {
+            player.hp = 3;
+            player.x = activeCheckpoint.x;
+            player.y = activeCheckpoint.y;
+            asterionBoss.health = 100;
+            asterionBoss.projectiles = [];
+            showToast("↺ Asterion Encounter Reset — Try Again!");
+          }
+          continue;
+        }
+        if (pr.x < 0 || pr.x > 1 || pr.y < 0 || pr.y > 1) {
+          asterionBoss.projectiles.splice(i, 1);
         }
       }
     }
@@ -1676,6 +1761,49 @@
         ctx.font = "bold 10px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(`THE SILENT CONDUCTOR · ${silentConductor.phase}`, viewW * 0.5, barY + 22);
+      }
+    }
+
+    // Asterion – The Eternal Cosmic Destroyer (Level 5)
+    if (asterionBoss.active) {
+      const ax = asterionBoss.x * viewW;
+      const ay = asterionBoss.y * viewH;
+      ctx.save();
+      ctx.strokeStyle = asterionBoss.defeated ? "#9effd8" : "#f5cf73";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(ax - 44, ay - 12);
+      ctx.lineTo(ax - 16, ay + 8);
+      ctx.lineTo(ax + 16, ay + 8);
+      ctx.lineTo(ax + 44, ay - 12);
+      ctx.stroke();
+
+      ctx.fillStyle = asterionBoss.defeated ? "#9effd8" : asterionBoss.coreExposed ? "#f5cf73" : "#ff6b81";
+      ctx.beginPath();
+      ctx.arc(ax, ay, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      asterionBoss.projectiles.forEach((pr) => {
+        ctx.fillStyle = "#c8b4ff";
+        ctx.beginPath();
+        ctx.arc(pr.x * viewW, pr.y * viewH, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (!asterionBoss.defeated) {
+        const barW = 220;
+        const barX = viewW * 0.5 - barW * 0.5;
+        ctx.fillStyle = "rgba(10, 17, 38, 0.85)";
+        ctx.fillRect(barX, 16, barW, 11);
+        ctx.fillStyle = "#ff6b81";
+        ctx.fillRect(barX, 16, barW * (asterionBoss.health / 100), 11);
+        ctx.strokeStyle = "#f5cf73";
+        ctx.strokeRect(barX, 16, barW, 11);
+        ctx.fillStyle = "#edf3ff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`ASTERION · HP ${asterionBoss.health}% · PLAYER ${"♥".repeat(player.hp)}`, viewW * 0.5, 39);
       }
     }
 
@@ -2176,6 +2304,14 @@
               if (melodiaBoss.health <= 0) {
                 melodiaBoss.defeated = true;
                 melodiaBoss.projectiles = [];
+
+    asterionBoss.active = currentLevelIdx === 4;
+    asterionBoss.health = 100;
+    asterionBoss.defeated = false;
+    asterionBoss.coreExposed = false;
+    asterionBoss.counterStep = 0;
+    asterionBoss.attackTimer = 2.2;
+    asterionBoss.projectiles = [];
 
     planetaryGuardians.active = currentLevelIdx === 4;
     planetaryGuardians.cosmicEnergy = 0;

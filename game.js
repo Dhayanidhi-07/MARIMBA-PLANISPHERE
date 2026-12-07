@@ -300,6 +300,10 @@
     pos: 0,
     vel: 0,
     tiltInput: 0,
+    cwLeft: -0.5,
+    cwRight: 0.5,
+    stage: 1,
+    stageTimer: 0,
     stability: 100,
   };
 
@@ -310,6 +314,19 @@
   let levelTraps = [];
   let checkpoints = [];
   let activeCheckpoint = { x: 0.12, y: 0.68 };
+  const silentConductor = {
+    active: false,
+    x: 0.50,
+    y: 0.26,
+    health: 100,
+    defeated: false,
+    phase: "SONIC PULSE",
+    waveTimer: 2.2,
+    rhythmPhase: 0,
+    flashTimer: 0,
+    waves: [],
+    shields: [],
+  };
   const resonanceWaves = [];
   let toastTimer = 0;
   let levelStartTime = 0;
@@ -366,6 +383,10 @@
     crystalBeam.angVel = 0;
     crystalBeam.pos = 0.12;
     crystalBeam.vel = 0;
+    crystalBeam.cwLeft = -0.5;
+    crystalBeam.cwRight = 0.5;
+    crystalBeam.stage = 1;
+    crystalBeam.stageTimer = 0;
     crystalBeam.stability = 100;
 
     mechanisms = lvl.mechanisms.map((m, i) => ({
@@ -415,6 +436,18 @@
           { type: "barrier", x: 0.68, y: 0.52, h: 0.14, cycle: 3.6, phase: 1.1, state: "dormant" },
         ]
       : [];
+
+    silentConductor.active = currentLevelIdx >= 1;
+    silentConductor.health = 100;
+    silentConductor.defeated = false;
+    silentConductor.phase = "SONIC PULSE";
+    silentConductor.waveTimer = 2.0;
+    silentConductor.waves = [];
+    silentConductor.shields = [
+      { seq: ["D", "F"], step: 0, hp: 100, broken: false },
+      { seq: ["A", "C"], step: 0, hp: 100, broken: false },
+      { seq: ["D", "F", "A", "C"], step: 0, hp: 100, broken: false },
+    ];
 
     lvl.platforms.forEach((p, idx) => {
       p.baseX = p.x;
@@ -519,6 +552,39 @@
         }
       } else {
         sequenceState.step = 0;
+      }
+    }
+
+    // Boss Musical Counterattack & Rhythm Timing
+    if (silentConductor.active && !silentConductor.defeated) {
+      const activeShield = silentConductor.shields.find((s) => !s.broken);
+      if (activeShield && pitch === activeShield.seq[activeShield.step]) {
+        const timingErr = Math.abs(silentConductor.rhythmPhase - 0.5);
+        const grade = timingErr < 0.18 ? "PERFECT" : timingErr < 0.34 ? "GOOD" : "MISS";
+        if (grade !== "MISS") {
+          activeShield.step += 1;
+          const dmg = grade === "PERFECT" ? 35 : 22;
+          activeShield.hp = Math.max(0, activeShield.hp - dmg);
+          silentConductor.health = Math.max(0, silentConductor.health - (grade === "PERFECT" ? 14 : 9));
+          silentConductor.flashTimer = 0.25;
+          crystalBeam.pos *= 0.65;
+          showToast(`✦ ${grade} Counterattack!`);
+          if (activeShield.step >= activeShield.seq.length) {
+            activeShield.broken = true;
+            silentConductor.health = Math.max(0, silentConductor.health - 20);
+            score += 250;
+            soundEngine.playPortalChime();
+            showToast("✦ Boss Shield Shattered (+250)!");
+          }
+          if (silentConductor.health <= 0) {
+            silentConductor.defeated = true;
+            silentConductor.waves = [];
+            score += 500;
+            soundEngine.playPortalChime();
+            resonanceWaves.push({ x: silentConductor.x, y: silentConductor.y, r: 24, alpha: 1, color: "#9effd8" });
+            showToast("✦ THE SILENT CONDUCTOR DEFEATED (+500)!");
+          }
+        }
       }
     }
   }
@@ -742,10 +808,12 @@
       });
     });
 
-    // 4. Crystal Balancing Physics
+    // 4. Crystal Balancing Physics with Counterweights & 3-Stage Challenge
     const envTorque = Math.sin(nowSec * 1.1) * lvl.envForce;
+    const cwTorque = (crystalBeam.cwLeft + crystalBeam.cwRight) * 1.9;
     const alpha =
       crystalBeam.pos * 1.8 +
+      cwTorque +
       crystalBeam.tiltInput * 2.4 +
       envTorque -
       crystalBeam.angle * 2.2 -
@@ -757,6 +825,27 @@
     crystalBeam.vel += crystalAccel * dt;
     crystalBeam.pos = Math.max(-0.95, Math.min(0.95, crystalBeam.pos + crystalBeam.vel * dt));
     crystalBeam.stability = Math.max(0, Math.min(100, 100 - Math.abs(crystalBeam.pos) * 85));
+
+    if (currentLevelIdx >= 1 && crystalBeam.stage <= 3) {
+      const inCenter = Math.abs(crystalBeam.pos) <= 0.25 && crystalBeam.stability >= 65;
+      if (inCenter) {
+        crystalBeam.stageTimer += dt;
+        const req = crystalBeam.stage === 1 ? 5 : crystalBeam.stage === 2 ? 3 : 4;
+        if (crystalBeam.stageTimer >= req) {
+          crystalBeam.stageTimer = 0;
+          crystalBeam.stage += 1;
+          score += 150;
+          soundEngine.playPortalChime();
+          showToast(
+            crystalBeam.stage <= 3
+              ? `✦ Crystal Balance Stage ${crystalBeam.stage - 1} Cleared!`
+              : "✦ All Crystal Balance Stages Mastered (+150)!",
+          );
+        }
+      } else {
+        crystalBeam.stageTimer = Math.max(0, crystalBeam.stageTimer - dt * 0.5);
+      }
+    }
     if (crystalBeam.stability <= 0) {
       showToast("⚠ Crystal Destabilized! Re-centering beam...");
       crystalBeam.pos = 0.12;
@@ -766,13 +855,47 @@
       crystalBeam.stability = 65;
     }
 
+    // The Silent Conductor Boss AI & Soundwave Attacks
+    if (silentConductor.active && !silentConductor.defeated) {
+      silentConductor.rhythmPhase = (silentConductor.rhythmPhase + dt * 0.85) % 1;
+      if (silentConductor.flashTimer > 0) silentConductor.flashTimer = Math.max(0, silentConductor.flashTimer - dt);
+      silentConductor.phase =
+        silentConductor.health > 69 ? "SONIC PULSE" : silentConductor.health > 39 ? "RESONANCE STORM" : "SILENCE SHIELD";
+
+      silentConductor.waveTimer -= dt;
+      if (silentConductor.waveTimer <= 0) {
+        silentConductor.waveTimer = silentConductor.health > 69 ? 2.8 : 2.1;
+        silentConductor.waves.push({ r: 22, maxR: Math.min(viewW, viewH) * 0.45, speed: 120, alpha: 0.85 });
+      }
+
+      for (let i = silentConductor.waves.length - 1; i >= 0; i -= 1) {
+        const w = silentConductor.waves[i];
+        w.r += w.speed * dt;
+        w.alpha = Math.max(0, 1 - w.r / w.maxR);
+        const pDist = Math.hypot((player.x - silentConductor.x) * viewW, (player.y - silentConductor.y) * viewH);
+        if (Math.abs(pDist - w.r) < 14 && player.invulnTimer <= 0 && w.alpha > 0.2) {
+          player.invulnTimer = 1.0;
+          player.vy = -0.28;
+          crystalBeam.vel += 0.28;
+          soundEngine.playDampenBuzz();
+          showToast("⚠ Sonic Pulse Hit!");
+        }
+        if (w.r >= w.maxR) silentConductor.waves.splice(i, 1);
+      }
+    }
+
     // 5. Portal Unlock & Level Completion
     const allSolved = mechanisms.every((m) => PITCHES[m.pitchIdx] === m.target);
-    const crystalOk = crystalBeam.stability >= 45;
-    if (!portalUnlocked && allSolved && crystalOk) {
+    const crystalThreshold = currentLevelIdx >= 1 ? 60 : 45;
+    const crystalOk = crystalBeam.stability >= crystalThreshold;
+    const level2GatesOk =
+      currentLevelIdx === 0 ||
+      (sequenceState.completed && silentConductor.defeated);
+    if (!portalUnlocked && allSolved && crystalOk && level2GatesOk) {
       portalUnlocked = true;
       soundEngine.playPortalChime();
       emitBurst(lvl.portal.x, lvl.portal.y, "#9effd8");
+      showToast("✦ Final Celestial Portal Unlocked!");
     }
     if (portalUnlocked) {
       portalPulse += dt * 3;
@@ -782,11 +905,12 @@
         const elapsedSec = Math.max(1, Math.round((performance.now() - levelStartTime) / 1000));
         const accuracy = musicalAttempts > 0 ? Math.round((musicalHits / musicalAttempts) * 100) : 100;
         const shardsCollected = crystalFragments.filter((f) => f.collected).length;
-        const starsEarned = crystalBeam.stability >= 70 && shardsCollected >= 2 ? 3 : 2;
+        const starsEarned = crystalBeam.stability >= 80 && shardsCollected >= 2 ? 3 : 2;
+        const rating = starsEarned === 3 && accuracy >= 75 ? "S" : starsEarned >= 2 ? "A" : "B";
         writeSave(currentLevelIdx + 1, score);
         gameMode = "complete";
-        completionTitle.textContent = `LEVEL ${currentLevelIdx + 1} COMPLETE · ${lvl.name.toUpperCase()}`;
-        completionStats.textContent = `Score: ${score} · Stability: ${Math.round(crystalBeam.stability)}% · Shards: ${shardsCollected}/${crystalFragments.length} · Accuracy: ${accuracy}% · Time: ${elapsedSec}s · ${"★".repeat(starsEarned)}`;
+        completionTitle.textContent = `LEVEL ${currentLevelIdx + 1} COMPLETED · ${lvl.name.toUpperCase()}`;
+        completionStats.textContent = `Score: ${score} · Rating: ${rating} · Stability: ${Math.round(crystalBeam.stability)}% · Shards: ${shardsCollected}/${crystalFragments.length} · Accuracy: ${accuracy}% · Time: ${elapsedSec}s · Boss: ${silentConductor.active ? "Defeated" : "N/A"} · ${"★".repeat(starsEarned)}`;
         nextLevelBtn.hidden = currentLevelIdx >= LEVELS.length - 1;
         nextLevelBtn.textContent = `CONTINUE TO LEVEL ${currentLevelIdx + 2}`;
         completionScreen.hidden = false;
@@ -1070,6 +1194,67 @@
       ctx.restore();
     });
 
+    // The Silent Conductor Boss Rendering & Compact Health Bar
+    if (silentConductor.active) {
+      const bxBoss = silentConductor.x * viewW;
+      const byBoss = silentConductor.y * viewH;
+      ctx.save();
+      ctx.translate(bxBoss, byBoss);
+      ctx.rotate(sec * (silentConductor.defeated ? 0.08 : 0.45));
+      ctx.strokeStyle = silentConductor.flashTimer > 0 ? "#ffffff" : silentConductor.defeated ? "#9effd8" : "#f5cf73";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 3 Defensive Shields
+      silentConductor.shields.forEach((sh, sIdx) => {
+        if (sh.broken) return;
+        const a0 = sIdx * ((Math.PI * 2) / 3);
+        ctx.strokeStyle = "#8ce0d6";
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 36, a0, a0 + 1.5);
+        ctx.stroke();
+      });
+
+      // Central Energy Core
+      ctx.fillStyle = silentConductor.defeated ? "#9effd8" : "#ff6b81";
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Expanding Boss Soundwaves
+      silentConductor.waves.forEach((w) => {
+        ctx.save();
+        ctx.strokeStyle = `rgba(140, 224, 214, ${w.alpha})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(bxBoss, byBoss, w.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Compact Top-Center Boss Health Bar
+      if (!silentConductor.defeated) {
+        const barW = 200;
+        const barX = viewW * 0.5 - barW * 0.5;
+        const barY = 16;
+        ctx.fillStyle = "rgba(10, 17, 38, 0.8)";
+        ctx.fillRect(barX, barY, barW, 10);
+        ctx.fillStyle = "#ff6b81";
+        ctx.fillRect(barX, barY, barW * (silentConductor.health / 100), 10);
+        ctx.strokeStyle = "#f5cf73";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(barX, barY, barW, 10);
+        ctx.fillStyle = "#edf3ff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`THE SILENT CONDUCTOR · ${silentConductor.phase}`, viewW * 0.5, barY + 22);
+      }
+    }
+
     // Tilting Crystal Beam (Top Center)
     const bx = viewW * 0.5;
     const by = viewH * 0.16;
@@ -1083,9 +1268,14 @@
     ctx.lineTo(75, 0);
     ctx.stroke();
 
+    // Counterweights A & B
+    ctx.fillStyle = "#8ce0d6";
+    ctx.fillRect(crystalBeam.cwLeft * 70 - 5, -5, 10, 10);
+    ctx.fillRect(crystalBeam.cwRight * 70 - 5, -5, 10, 10);
+
     // Fragile Crystal
     const cx = crystalBeam.pos * 68;
-    ctx.fillStyle = crystalBeam.stability < 45 ? "#ff8c9e" : "#9effd8";
+    ctx.fillStyle = Math.abs(crystalBeam.pos) > 0.72 || crystalBeam.stability < 45 ? "#ff6b81" : "#9effd8";
     ctx.beginPath();
     ctx.moveTo(cx, -18);
     ctx.lineTo(cx + 10, -4);

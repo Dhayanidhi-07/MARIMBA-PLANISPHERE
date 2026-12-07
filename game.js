@@ -14,6 +14,8 @@
   const fixedStep = 1 / 60;
   const backgroundLayer = document.createElement("canvas");
   const backgroundContext = backgroundLayer.getContext("2d");
+  const transitionLayer = document.createElement("canvas");
+  const transitionContext = transitionLayer.getContext("2d");
   const starField = [];
   const particleField = [];
   const planisphereDiscs = [
@@ -24,6 +26,8 @@
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
   const overlayScreens = Array.from(document.querySelectorAll(".overlay-screen"));
   const gameHud = document.getElementById("game-hud");
+  const puzzleTracker = document.getElementById("puzzle-tracker");
+  const chamberObjective = document.getElementById("chamber-objective");
   const hudLevelName = document.getElementById("hud-level-name");
   const hudLevelNumber = document.getElementById("hud-level-number");
   const stabilityValue = document.getElementById("stability-value");
@@ -35,6 +39,7 @@
   const constellationSteps = Array.from(document.querySelectorAll("[data-constellation-step]"));
   const alignmentCountOutput = document.getElementById("alignment-count");
   const puzzleMessage = document.getElementById("puzzle-message");
+  const transitionCurtain = document.getElementById("scene-transition");
   const levels = [
     { name: "The First Resonance", number: "LEVEL I" },
     { name: "The Silver Orbit", number: "LEVEL II" },
@@ -63,8 +68,14 @@
   let portalActivationStarted = false;
   let portalActivationTimer = 0;
   let portalActivated = false;
+  let currentScene = "amphitheater";
+  let transitionTargetScene = null;
+  let sceneTransitionActive = false;
+  let sceneTransitionTimer = 0;
+  let sceneTransitionProgress = 0;
+  const sceneTransitionDuration = 2.4;
 
-  if (!backgroundContext || !particleGlowContext) {
+  if (!backgroundContext || !transitionContext || !particleGlowContext) {
     throw new Error("Unable to create the canvas layers for the background.");
   }
 
@@ -518,32 +529,21 @@
     drawGear(context, viewWidth * 0.83, viewHeight * 0.61, gearRadius * 0.47, 10, -0.18);
   }
 
-  function drawBackground() {
-    backgroundLayer.width = canvas.width;
-    backgroundLayer.height = canvas.height;
-    backgroundContext.setTransform(
-      canvas.width / viewWidth,
-      0,
-      0,
-      canvas.height / viewHeight,
-      0,
-      0,
-    );
-
-    const sky = backgroundContext.createLinearGradient(0, 0, 0, viewHeight);
+  function drawAmphitheaterBackground(context) {
+    const sky = context.createLinearGradient(0, 0, 0, viewHeight);
     sky.addColorStop(0, "#080d24");
     sky.addColorStop(0.48, "#111b3a");
     sky.addColorStop(1, "#050817");
-    backgroundContext.fillStyle = sky;
-    backgroundContext.fillRect(0, 0, viewWidth, viewHeight);
+    context.fillStyle = sky;
+    context.fillRect(0, 0, viewWidth, viewHeight);
 
-    nebulaClouds.forEach((cloud) => drawNebula(backgroundContext, cloud));
-    drawAmphitheater(backgroundContext);
-    drawFloor(backgroundContext);
-    drawClockwork(backgroundContext);
-    drawCelestialStage(backgroundContext);
+    nebulaClouds.forEach((cloud) => drawNebula(context, cloud));
+    drawAmphitheater(context);
+    drawFloor(context);
+    drawClockwork(context);
+    drawCelestialStage(context);
 
-    const vignette = backgroundContext.createRadialGradient(
+    const vignette = context.createRadialGradient(
       viewWidth * 0.5,
       viewHeight * 0.48,
       Math.min(viewWidth, viewHeight) * 0.16,
@@ -553,8 +553,358 @@
     );
     vignette.addColorStop(0, "rgba(4, 8, 19, 0)");
     vignette.addColorStop(1, "rgba(3, 6, 16, 0.55)");
-    backgroundContext.fillStyle = vignette;
-    backgroundContext.fillRect(0, 0, viewWidth, viewHeight);
+    context.fillStyle = vignette;
+    context.fillRect(0, 0, viewWidth, viewHeight);
+  }
+
+  function drawCrystalShard(context, x, y, size, colors, rotation) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(rotation);
+    context.beginPath();
+    context.moveTo(0, -size);
+    context.lineTo(size * 0.48, -size * 0.34);
+    context.lineTo(size * 0.42, size * 0.52);
+    context.lineTo(0, size);
+    context.lineTo(-size * 0.38, size * 0.48);
+    context.lineTo(-size * 0.5, -size * 0.28);
+    context.closePath();
+
+    const crystal = context.createLinearGradient(-size * 0.5, 0, size * 0.5, 0);
+    crystal.addColorStop(0, colors[0]);
+    crystal.addColorStop(0.48, colors[1]);
+    crystal.addColorStop(1, colors[2]);
+    context.fillStyle = crystal;
+    context.fill();
+    context.strokeStyle = "rgba(172, 255, 246, 0.66)";
+    context.lineWidth = Math.max(1, size * 0.035);
+    context.stroke();
+
+    context.beginPath();
+    context.moveTo(0, -size * 0.88);
+    context.lineTo(size * 0.06, size * 0.72);
+    context.lineTo(-size * 0.32, size * 0.4);
+    context.closePath();
+    context.fillStyle = "rgba(213, 255, 249, 0.23)";
+    context.fill();
+    context.beginPath();
+    context.moveTo(0, -size * 0.88);
+    context.lineTo(size * 0.42, -size * 0.28);
+    context.lineTo(size * 0.34, size * 0.42);
+    context.closePath();
+    context.fillStyle = "rgba(100, 235, 231, 0.26)";
+    context.fill();
+    context.restore();
+  }
+
+  function drawResonanceBackground(context) {
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const sky = context.createLinearGradient(0, 0, 0, viewHeight);
+    sky.addColorStop(0, "#07111e");
+    sky.addColorStop(0.4, "#102738");
+    sky.addColorStop(0.68, "#10212b");
+    sky.addColorStop(1, "#050c15");
+    context.fillStyle = sky;
+    context.fillRect(0, 0, viewWidth, viewHeight);
+
+    const chamberGlow = context.createRadialGradient(
+      viewWidth * 0.5,
+      viewHeight * 0.42,
+      0,
+      viewWidth * 0.5,
+      viewHeight * 0.42,
+      Math.max(viewWidth, viewHeight) * 0.7,
+    );
+    chamberGlow.addColorStop(0, "rgba(45, 154, 168, 0.34)");
+    chamberGlow.addColorStop(0.5, "rgba(22, 89, 113, 0.18)");
+    chamberGlow.addColorStop(1, "rgba(4, 13, 25, 0)");
+    context.fillStyle = chamberGlow;
+    context.fillRect(0, 0, viewWidth, viewHeight);
+
+    const ceiling = context.createLinearGradient(0, 0, 0, viewHeight * 0.58);
+    ceiling.addColorStop(0, "#101c29");
+    ceiling.addColorStop(0.55, "#1c2a35");
+    ceiling.addColorStop(1, "#101b27");
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(viewWidth, 0);
+    context.lineTo(viewWidth * 0.88, viewHeight * 0.24);
+    context.lineTo(viewWidth * 0.78, viewHeight * 0.5);
+    context.quadraticCurveTo(viewWidth * 0.5, viewHeight * 0.61, viewWidth * 0.22, viewHeight * 0.5);
+    context.lineTo(viewWidth * 0.11, viewHeight * 0.24);
+    context.closePath();
+    context.fillStyle = ceiling;
+    context.fill();
+
+    const wall = context.createLinearGradient(0, viewHeight * 0.22, 0, viewHeight * 0.67);
+    wall.addColorStop(0, "#203440");
+    wall.addColorStop(0.5, "#182b35");
+    wall.addColorStop(1, "#0b1922");
+    context.beginPath();
+    context.moveTo(0, viewHeight * 0.23);
+    context.lineTo(viewWidth * 0.2, viewHeight * 0.31);
+    context.lineTo(viewWidth * 0.3, viewHeight * 0.63);
+    context.lineTo(0, viewHeight * 0.77);
+    context.closePath();
+    context.fillStyle = wall;
+    context.fill();
+    context.beginPath();
+    context.moveTo(viewWidth, viewHeight * 0.23);
+    context.lineTo(viewWidth * 0.8, viewHeight * 0.31);
+    context.lineTo(viewWidth * 0.7, viewHeight * 0.63);
+    context.lineTo(viewWidth, viewHeight * 0.77);
+    context.closePath();
+    context.fillStyle = wall;
+    context.fill();
+
+    const lightBeam = context.createLinearGradient(0, viewHeight * 0.12, 0, viewHeight * 0.73);
+    lightBeam.addColorStop(0, "rgba(121, 251, 233, 0)");
+    lightBeam.addColorStop(0.55, "rgba(121, 251, 233, 0.075)");
+    lightBeam.addColorStop(1, "rgba(121, 251, 233, 0)");
+    context.beginPath();
+    context.moveTo(viewWidth * 0.42, viewHeight * 0.14);
+    context.lineTo(viewWidth * 0.58, viewHeight * 0.14);
+    context.lineTo(viewWidth * 0.73, viewHeight * 0.74);
+    context.lineTo(viewWidth * 0.27, viewHeight * 0.74);
+    context.closePath();
+    context.fillStyle = lightBeam;
+    context.fill();
+
+    const crystalPalette = [
+      ["#1d6676", "#72f1df", "#173e63"],
+      ["#26587d", "#8ce8ed", "#443878"],
+      ["#255b5e", "#8af6d0", "#235274"],
+    ];
+    [
+      [0.09, 0.39, 0.17, -0.22],
+      [0.19, 0.54, 0.11, 0.2],
+      [0.12, 0.65, 0.13, -0.12],
+      [0.29, 0.31, 0.08, 0.12],
+      [0.91, 0.39, 0.17, 0.2],
+      [0.81, 0.54, 0.11, -0.2],
+      [0.88, 0.65, 0.13, 0.12],
+      [0.71, 0.31, 0.08, -0.12],
+    ].forEach(([x, y, scale, rotation], index) => {
+      const size = shortSide * scale;
+      const palette = crystalPalette[index % crystalPalette.length];
+      const glow = context.createRadialGradient(
+        viewWidth * x,
+        viewHeight * y,
+        0,
+        viewWidth * x,
+        viewHeight * y,
+        size * 1.6,
+      );
+      glow.addColorStop(0, "rgba(78, 239, 218, 0.23)");
+      glow.addColorStop(1, "rgba(78, 239, 218, 0)");
+      context.fillStyle = glow;
+      context.fillRect(viewWidth * x - size * 1.6, viewHeight * y - size * 1.6, size * 3.2, size * 3.2);
+      drawCrystalShard(context, viewWidth * x, viewHeight * y, size, palette, rotation);
+    });
+
+    context.strokeStyle = "rgba(114, 223, 215, 0.2)";
+    context.lineWidth = Math.max(1, shortSide * 0.004);
+    for (let striation = 0; striation < 7; striation += 1) {
+      const y = viewHeight * (0.32 + striation * 0.045);
+      context.beginPath();
+      context.moveTo(0, y);
+      context.quadraticCurveTo(viewWidth * 0.14, y - viewHeight * 0.025, viewWidth * 0.27, y + viewHeight * 0.03);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(viewWidth, y);
+      context.quadraticCurveTo(viewWidth * 0.86, y - viewHeight * 0.025, viewWidth * 0.73, y + viewHeight * 0.03);
+      context.stroke();
+    }
+
+    const floorHorizon = viewHeight * 0.63;
+    const reflectiveFloor = context.createLinearGradient(0, floorHorizon, 0, viewHeight);
+    reflectiveFloor.addColorStop(0, "#1c3b43");
+    reflectiveFloor.addColorStop(0.2, "#132a34");
+    reflectiveFloor.addColorStop(0.56, "#0b1c28");
+    reflectiveFloor.addColorStop(1, "#050b14");
+    context.beginPath();
+    context.moveTo(0, floorHorizon);
+    context.lineTo(viewWidth, floorHorizon);
+    context.lineTo(viewWidth, viewHeight);
+    context.lineTo(0, viewHeight);
+    context.closePath();
+    context.fillStyle = reflectiveFloor;
+    context.fill();
+
+    const floorSheen = context.createRadialGradient(
+      viewWidth * 0.5,
+      floorHorizon + viewHeight * 0.12,
+      0,
+      viewWidth * 0.5,
+      floorHorizon + viewHeight * 0.12,
+      viewWidth * 0.65,
+    );
+    floorSheen.addColorStop(0, "rgba(122, 245, 222, 0.28)");
+    floorSheen.addColorStop(0.35, "rgba(64, 164, 174, 0.13)");
+    floorSheen.addColorStop(1, "rgba(7, 23, 32, 0)");
+    context.fillStyle = floorSheen;
+    context.fillRect(0, floorHorizon, viewWidth, viewHeight - floorHorizon);
+
+    context.save();
+    context.globalAlpha = 0.2;
+    const reflection = context.createLinearGradient(0, floorHorizon, 0, viewHeight);
+    reflection.addColorStop(0, "rgba(125, 255, 229, 0.5)");
+    reflection.addColorStop(0.38, "rgba(94, 210, 218, 0.14)");
+    reflection.addColorStop(1, "rgba(94, 210, 218, 0)");
+    context.fillStyle = reflection;
+    [
+      [0.1, 0.38, 0.09],
+      [0.19, 0.39, 0.05],
+      [0.9, 0.38, 0.09],
+      [0.81, 0.39, 0.05],
+    ].forEach(([x, width, offset]) => {
+      context.beginPath();
+      context.moveTo(viewWidth * (x - width / 2), floorHorizon);
+      context.lineTo(viewWidth * (x + width / 2), floorHorizon);
+      context.lineTo(viewWidth * (x + offset), viewHeight);
+      context.lineTo(viewWidth * (x - offset), viewHeight);
+      context.closePath();
+      context.fill();
+    });
+    context.restore();
+
+    context.strokeStyle = "rgba(129, 234, 224, 0.18)";
+    context.lineWidth = 1;
+    const centerX = viewWidth * 0.5;
+    for (let ray = 0; ray <= 16; ray += 1) {
+      const x = (ray / 16) * viewWidth;
+      context.beginPath();
+      context.moveTo(centerX + (x - centerX) * 0.1, floorHorizon);
+      context.lineTo(x, viewHeight);
+      context.stroke();
+    }
+    for (let band = 1; band <= 5; band += 1) {
+      const y = floorHorizon + Math.pow(band / 6, 1.8) * (viewHeight - floorHorizon);
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(viewWidth, y);
+      context.stroke();
+    }
+
+    drawCelestialStage(context);
+
+    const vignette = context.createRadialGradient(
+      viewWidth * 0.5,
+      viewHeight * 0.48,
+      shortSide * 0.16,
+      viewWidth * 0.5,
+      viewHeight * 0.48,
+      Math.max(viewWidth, viewHeight) * 0.72,
+    );
+    vignette.addColorStop(0, "rgba(3, 11, 19, 0)");
+    vignette.addColorStop(1, "rgba(2, 7, 14, 0.48)");
+    context.fillStyle = vignette;
+    context.fillRect(0, 0, viewWidth, viewHeight);
+  }
+
+  function drawSceneLayer(layer, layerContext, scene) {
+    layer.width = canvas.width;
+    layer.height = canvas.height;
+    layerContext.setTransform(
+      canvas.width / viewWidth,
+      0,
+      0,
+      canvas.height / viewHeight,
+      0,
+      0,
+    );
+
+    if (scene === "resonance") {
+      drawResonanceBackground(layerContext);
+    } else {
+      drawAmphitheaterBackground(layerContext);
+    }
+  }
+
+  function drawBackground() {
+    drawSceneLayer(backgroundLayer, backgroundContext, currentScene);
+  }
+
+  function drawSuspendedInstruments(context, time) {
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const rodColors = ["#f1d58a", "#9ef2e4", "#7accdc", "#6dbbc6", "#d0e7bb"];
+    [0.28, 0.5, 0.72].forEach((position, instrumentIndex) => {
+      const x = viewWidth * position;
+      const ceilingY = viewHeight * (instrumentIndex === 1 ? 0.11 : 0.16);
+      const swing = Math.sin(time * 0.72 + instrumentIndex * 1.7) * 0.045;
+      const instrumentWidth = shortSide * (instrumentIndex === 1 ? 0.16 : 0.12);
+      const instrumentHeight = shortSide * (instrumentIndex === 1 ? 0.25 : 0.18);
+      const cordLength = viewHeight * (instrumentIndex === 1 ? 0.12 : 0.09);
+
+      context.strokeStyle = "rgba(213, 186, 121, 0.72)";
+      context.lineWidth = Math.max(1, shortSide * 0.003);
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, ceilingY + cordLength);
+      context.stroke();
+
+      context.save();
+      context.translate(x, ceilingY + cordLength);
+      context.rotate(swing);
+      context.strokeStyle = "rgba(225, 194, 131, 0.86)";
+      context.fillStyle = "rgba(31, 68, 79, 0.92)";
+      context.lineWidth = Math.max(1, shortSide * 0.004);
+      context.beginPath();
+      context.moveTo(-instrumentWidth * 0.5, 0);
+      context.quadraticCurveTo(-instrumentWidth * 0.43, instrumentHeight * 0.72, 0, instrumentHeight);
+      context.quadraticCurveTo(instrumentWidth * 0.43, instrumentHeight * 0.72, instrumentWidth * 0.5, 0);
+      context.closePath();
+      context.fill();
+      context.stroke();
+
+      for (let string = 0; string < 5; string += 1) {
+        const stringX = -instrumentWidth * 0.38 + string * instrumentWidth * 0.19;
+        const rodHeight = instrumentHeight * (0.42 + ((string + instrumentIndex) % 3) * 0.12);
+        context.strokeStyle = rodColors[(string + instrumentIndex) % rodColors.length];
+        context.lineWidth = Math.max(2, shortSide * 0.009);
+        context.beginPath();
+        context.moveTo(stringX, instrumentHeight * 0.12);
+        context.lineTo(stringX, rodHeight);
+        context.stroke();
+      }
+
+      context.beginPath();
+      context.arc(0, instrumentHeight * 0.9, shortSide * 0.016, 0, Math.PI * 2);
+      context.fillStyle = "#b8fff0";
+      context.shadowColor = "#79f5e1";
+      context.shadowBlur = shortSide * 0.06;
+      context.fill();
+      context.restore();
+      context.shadowBlur = 0;
+    });
+  }
+
+  function drawResonanceWaves(context, time) {
+    const centerX = viewWidth * 0.5;
+    const centerY = viewHeight * 0.57;
+    const shortSide = Math.min(viewWidth, viewHeight);
+    for (let wave = 0; wave < 4; wave += 1) {
+      const phase = ((time * 0.22 + wave * 0.25) % 1 + 1) % 1;
+      const radiusX = shortSide * (0.15 + phase * 0.48);
+      const radiusY = shortSide * (0.035 + phase * 0.12);
+      context.beginPath();
+      context.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
+      context.strokeStyle = `rgba(110, 244, 224, ${0.34 * (1 - phase)})`;
+      context.lineWidth = Math.max(1, shortSide * 0.003);
+      context.stroke();
+    }
+
+    context.beginPath();
+    context.ellipse(centerX, viewHeight * 0.65, viewWidth * 0.38, shortSide * 0.045, 0, 0, Math.PI * 2);
+    context.strokeStyle = "rgba(137, 255, 235, 0.3)";
+    context.lineWidth = 1;
+    context.stroke();
+  }
+
+  function drawChamberAnimations(context, timestamp) {
+    const time = motionEnabled ? timestamp / 1000 : 0;
+    drawSuspendedInstruments(context, time);
+    drawResonanceWaves(context, time);
   }
 
   function getDiscGeometry() {
@@ -928,6 +1278,9 @@
 
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     drawBackground();
+    if (sceneTransitionActive && transitionTargetScene) {
+      drawSceneLayer(transitionLayer, transitionContext, transitionTargetScene);
+    }
     createAmbientFields();
   }
 
@@ -967,10 +1320,20 @@
   function showMainMenu() {
     gameMode = "menu";
     gameHud.hidden = true;
+    puzzleTracker.hidden = true;
+    chamberObjective.hidden = true;
     portalActivationStarted = false;
     portalActivationTimer = 0;
     portalActivated = false;
     alignedDiscs = [false, false, false];
+    sceneTransitionActive = false;
+    transitionTargetScene = null;
+    transitionCurtain.classList.remove("is-visible");
+    transitionCurtain.setAttribute("aria-hidden", "true");
+    if (currentScene !== "amphitheater") {
+      currentScene = "amphitheater";
+      drawBackground();
+    }
     showOverlay("main-menu");
   }
 
@@ -978,8 +1341,18 @@
     if (!Number.isInteger(levelIndex) || !levels[levelIndex]) {
       throw new Error(`Invalid level index: ${levelIndex}`);
     }
+    if (levelIndex > 0) {
+      startResonanceLevel(levelIndex);
+      return;
+    }
 
     currentLevel = levelIndex;
+    if (currentScene !== "amphitheater") {
+      currentScene = "amphitheater";
+      drawBackground();
+    }
+    puzzleTracker.hidden = false;
+    chamberObjective.hidden = true;
     planisphereDiscs.forEach((disc, index) => {
       disc.rotation = startingDiscRotations[index];
       disc.velocity = 0;
@@ -997,6 +1370,59 @@
     updateLevelHud();
     hideOverlays();
     updatePuzzleState(0);
+    pauseButton.focus({ preventScroll: true });
+  }
+
+  function startResonanceLevel(levelIndex) {
+    currentLevel = levelIndex;
+    planisphereDiscs.forEach((disc, index) => {
+      disc.rotation = startingDiscRotations[index];
+      disc.velocity = 0;
+      disc.pitch = "C";
+    });
+    alignedDiscs = [false, false, false];
+    selectedDiscIndex = 0;
+    portalActivationStarted = false;
+    portalActivationTimer = 0;
+    portalActivated = false;
+    gameMode = "transition";
+    gameHud.hidden = false;
+    puzzleTracker.hidden = true;
+    chamberObjective.hidden = false;
+    setCrystalStability(100);
+    updateLevelHud();
+    selectDisc(0);
+    hideOverlays();
+
+    if (currentScene === "resonance") {
+      gameMode = "playing";
+      drawBackground();
+      pauseButton.focus({ preventScroll: true });
+      return;
+    }
+
+    transitionTargetScene = "resonance";
+    drawSceneLayer(transitionLayer, transitionContext, transitionTargetScene);
+    sceneTransitionActive = true;
+    sceneTransitionTimer = 0;
+    sceneTransitionProgress = 0;
+    transitionCurtain.classList.add("is-visible");
+    transitionCurtain.setAttribute("aria-hidden", "false");
+  }
+
+  function finishSceneTransition() {
+    if (!transitionTargetScene) {
+      throw new Error("Cannot finish a scene transition without a destination.");
+    }
+
+    currentScene = transitionTargetScene;
+    transitionTargetScene = null;
+    sceneTransitionActive = false;
+    sceneTransitionProgress = 1;
+    gameMode = "playing";
+    drawBackground();
+    transitionCurtain.classList.remove("is-visible");
+    transitionCurtain.setAttribute("aria-hidden", "true");
     pauseButton.focus({ preventScroll: true });
   }
 
@@ -1114,6 +1540,8 @@
 
   function initializeGameUi() {
     gameHud.hidden = true;
+    puzzleTracker.hidden = false;
+    chamberObjective.hidden = true;
     motionToggle.checked = motionEnabled;
     document.body.classList.toggle("motion-disabled", !motionEnabled);
     setCrystalStability(100);
@@ -1148,6 +1576,9 @@
     document.getElementById("return-menu-button").addEventListener("click", showMainMenu);
     document.getElementById("replay-button").addEventListener("click", () => {
       startGame(currentLevel);
+    });
+    document.getElementById("enter-chamber-button").addEventListener("click", () => {
+      startResonanceLevel(1);
     });
     document.getElementById("complete-menu-button").addEventListener("click", showMainMenu);
     motionToggle.addEventListener("change", () => {
@@ -1210,6 +1641,18 @@
   function update(deltaTime) {
     if (gameMode === "paused" || gameMode === "complete") return;
 
+    if (gameMode === "transition") {
+      if (!motionEnabled) {
+        finishSceneTransition();
+        return;
+      }
+
+      sceneTransitionTimer += deltaTime;
+      sceneTransitionProgress = Math.min(sceneTransitionTimer / sceneTransitionDuration, 1);
+      if (sceneTransitionProgress >= 1) finishSceneTransition();
+      return;
+    }
+
     if (gameMode === "menu") {
       if (!motionEnabled) return;
       planisphereDiscs.forEach((disc, index) => {
@@ -1231,11 +1674,24 @@
       });
     }
 
-    updatePuzzleState(deltaTime);
+    if (currentLevel === 0) updatePuzzleState(deltaTime);
   }
 
   function render(timestamp) {
-    context.drawImage(backgroundLayer, 0, 0, viewWidth, viewHeight);
+    if (sceneTransitionActive) {
+      context.drawImage(backgroundLayer, 0, 0, viewWidth, viewHeight);
+      context.globalAlpha = sceneTransitionProgress;
+      context.drawImage(transitionLayer, 0, 0, viewWidth, viewHeight);
+      if (transitionTargetScene === "resonance") {
+        drawChamberAnimations(context, timestamp);
+      }
+      context.globalAlpha = 1;
+    } else {
+      context.drawImage(backgroundLayer, 0, 0, viewWidth, viewHeight);
+      if (currentScene === "resonance") {
+        drawChamberAnimations(context, timestamp);
+      }
+    }
 
     const seconds = motionEnabled ? timestamp / 1000 : 0;
     particleField.forEach((particle) => {
@@ -1264,7 +1720,7 @@
 
     context.globalAlpha = 1;
     drawPlanisphere(context, motionEnabled ? timestamp : 0);
-    drawPortalActivation(context);
+    if (currentLevel === 0) drawPortalActivation(context);
   }
 
   function frame(timestamp) {

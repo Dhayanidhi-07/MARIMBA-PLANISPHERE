@@ -42,7 +42,7 @@
                 <span id="stability-fill"></span>
               </div>
             </div>
-            <div class="constellation-tracker">
+            <div class="constellation-tracker" id="puzzle-tracker">
               <div class="tracker-heading">
                 <span>FIRST CONSTELLATION</span>
                 <output id="alignment-count">0 / 3</output>
@@ -53,6 +53,10 @@
                 <span data-constellation-step="2"><small>INNER</small><strong>G</strong></span>
               </div>
               <p id="puzzle-message" role="status" aria-live="polite">Tune each ring, then align its star.</p>
+            </div>
+            <div class="chamber-objective" id="chamber-objective" hidden>
+              <span>RESONANCE CHAMBER</span>
+              <p>Turn the rings and watch the crystal waves answer.</p>
             </div>
           </div>
 
@@ -73,6 +77,13 @@
             </div>
           </div>
         </section>
+
+        <div class="scene-transition" id="scene-transition" aria-hidden="true">
+          <div>
+            <span>THE PORTAL THRESHOLD</span>
+            <strong>THE RESONANCE CHAMBER</strong>
+          </div>
+        </div>
 
         <section class="overlay-screen menu-screen" id="main-menu" aria-labelledby="game-title">
           <div class="menu-panel">
@@ -203,6 +214,9 @@
             <p class="completion-copy">The first celestial passage opens. The amphitheater remembers its song.</p>
             <button class="menu-button primary-button" id="replay-button" type="button">
               <span>PLAY AGAIN</span>
+            </button>
+            <button class="menu-button" id="enter-chamber-button" type="button">
+              <span>ENTER RESONANCE CHAMBER</span><span class="button-arrow" aria-hidden="true">›</span>
             </button>
             <button class="menu-button" id="complete-menu-button" type="button">
               <span>MAIN MENU</span><span class="button-arrow" aria-hidden="true">›</span>

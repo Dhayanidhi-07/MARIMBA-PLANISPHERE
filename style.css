@@ -384,6 +384,28 @@ button {
   pointer-events: none;
 }
 
+.chamber-objective {
+  display: grid;
+  gap: 5px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(119, 194, 207, 0.22);
+}
+
+.chamber-objective > span {
+  color: #9ccbd0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.chamber-objective p {
+  margin: 0;
+  color: #bdc9d0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .hud-status {
   position: absolute;
   top: 20px;
@@ -544,6 +566,49 @@ button {
   margin-bottom: 10px;
 }
 
+.scene-transition {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  background:
+    radial-gradient(ellipse at center, rgba(38, 147, 166, 0.32), rgba(3, 10, 22, 0.94) 72%),
+    #06101a;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scene-transition.is-visible {
+  visibility: visible;
+  animation: chamber-reveal 2.4s ease-in-out both;
+}
+
+.scene-transition > div {
+  display: grid;
+  gap: 10px;
+  padding: 18px 26px;
+  border-top: 1px solid rgba(144, 233, 223, 0.44);
+  border-bottom: 1px solid rgba(144, 233, 223, 0.44);
+  text-align: center;
+  text-shadow: 0 0 24px rgba(90, 229, 217, 0.45);
+}
+
+.scene-transition span {
+  color: #b6d5d4;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 9px;
+  letter-spacing: 0.3em;
+}
+
+.scene-transition strong {
+  color: #f0dfb0;
+  font-size: clamp(20px, 5vw, 32px);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+}
+
 .pause-button {
   position: absolute;
   top: 20px;
@@ -661,6 +726,20 @@ button {
   }
   50% {
     box-shadow: 0 0 24px rgba(226, 182, 91, 0.3);
+  }
+}
+
+@keyframes chamber-reveal {
+  0% {
+    opacity: 0;
+  }
+  16%,
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
   }
 }
 

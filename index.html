@@ -110,6 +110,38 @@
             </button>
           </div>
 
+          <section class="balance-console" id="balance-console" aria-label="Crystal beam balancing controls" hidden>
+            <div class="balance-header">
+              <span class="eyebrow">CRYSTAL EQUILIBRIUM</span>
+              <output class="balance-state-badge" id="balance-state-badge">BALANCING</output>
+            </div>
+            <div class="balance-readout-row">
+              <span id="beam-tilt-readout">TILT 0.0°</span>
+              <span id="crystal-offset-readout">POS +0.36</span>
+            </div>
+            <div class="balance-track" id="balance-track" aria-hidden="true">
+              <span class="balance-zone"></span>
+              <span class="balance-counterweight-pip" id="balance-counterweight-pip"></span>
+              <span class="balance-crystal-pip" id="balance-crystal-pip"></span>
+            </div>
+            <div class="stabilize-hold-meter" aria-label="Crystal stabilization lock progress">
+              <span id="stabilize-hold-fill"></span>
+            </div>
+            <div class="balance-buttons">
+              <button class="balance-btn" id="tilt-left-button" type="button" aria-label="Tilt beam left">◄ TILT</button>
+              <button class="balance-btn" id="balance-center-button" type="button" aria-label="Center counterweight">⚖ TRIM</button>
+              <button class="balance-btn" id="tilt-right-button" type="button" aria-label="Tilt beam right">TILT ►</button>
+            </div>
+            <label class="counterweight-control" for="counterweight-slider">
+              <span>WEIGHT TRIM</span>
+              <input id="counterweight-slider" type="range" min="-100" max="100" value="0" aria-label="Counterweight distribution trim">
+            </label>
+            <div class="second-portal-gate" id="second-portal-gate">
+              <span class="gate-pill" id="gate-sequences-pill">SEQ 0/3</span>
+              <span class="gate-pill" id="gate-crystal-pill">BEAM ···</span>
+            </div>
+          </section>
+
           <div class="control-deck" aria-label="Planisphere disc and pitch controls">
             <div class="disc-controls" id="disc-controls" role="group" aria-label="Four-disc rotation controls">
               <div class="disc-control-card is-selected" data-disc-card="0" style="--disc-accent: #f5cf73; --disc-glow: rgba(245, 207, 115, 0.45);">
@@ -310,7 +342,8 @@
               <li><span>03</span><p>Align each ring's glowing pitch indicator with the diamond star at the top in Level I.</p></li>
               <li><span>04</span><p>In Chambers II &amp; III, listen to each harmonic sequence, select the matching disc, and reproduce the notes in order.</p></li>
               <li><span>05</span><p>Watch for moving acoustic dampeners: time strikes and alignments between their amber warnings and active silence sweeps.</p></li>
-              <li><span>06</span><p>Press 1–4 to select a disc, Space to strike its note, ←/→ to rotate, and ↑/↓ to change pitch.</p></li>
+              <li><span>06</span><p>In Chambers II &amp; III, balance the tilting crystal beam (Q/E or Tilt controls) and complete all sequences to open the Second Portal.</p></li>
+              <li><span>07</span><p>Press 1–4 to select a disc, Space to strike its note, ←/→ to rotate, and ↑/↓ to change pitch.</p></li>
             </ol>
           </div>
         </section>

@@ -160,6 +160,19 @@
   const hintSequenceButton = document.getElementById("hint-sequence-button");
   const startSequenceButton = document.getElementById("start-sequence-button");
   const chamberObjective = document.getElementById("chamber-objective");
+  const balanceConsole = document.getElementById("balance-console");
+  const balanceStateBadge = document.getElementById("balance-state-badge");
+  const beamTiltReadout = document.getElementById("beam-tilt-readout");
+  const crystalOffsetReadout = document.getElementById("crystal-offset-readout");
+  const balanceCounterweightPip = document.getElementById("balance-counterweight-pip");
+  const balanceCrystalPip = document.getElementById("balance-crystal-pip");
+  const stabilizeHoldFill = document.getElementById("stabilize-hold-fill");
+  const tiltLeftButton = document.getElementById("tilt-left-button");
+  const tiltCenterButton = document.getElementById("balance-center-button");
+  const tiltRightButton = document.getElementById("tilt-right-button");
+  const counterweightSlider = document.getElementById("counterweight-slider");
+  const gateSequencesPill = document.getElementById("gate-sequences-pill");
+  const gateCrystalPill = document.getElementById("gate-crystal-pill");
   const hudLevelName = document.getElementById("hud-level-name");
   const hudLevelNumber = document.getElementById("hud-level-number");
   const stabilityValue = document.getElementById("stability-value");
@@ -301,7 +314,25 @@
   let sequencePlaybackIndex = -1;
   let sequenceErrorIndex = -1;
   let sequenceHintRevealed = false;
+  let sequencesCompleted = false;
+  let secondPortalStarted = false;
+  let secondPortalTimer = 0;
+  let secondPortalActivated = false;
   let globalDisruptionTimer = 0;
+  const beamPhysics = {
+    angle: 0.12,
+    angularVelocity: 0,
+    crystalPos: 0.36,
+    crystalVel: 0,
+    counterweightOffset: 0,
+    userTiltInput: 0,
+    discMomentum: 0,
+    stabilityHoldTimer: 0,
+    holdRequired: 1.2,
+    crystalStabilized: false,
+    stabilityScore: 65,
+    trail: [],
+  };
   let currentScene = "amphitheater";
   let transitionTargetScene = null;
   let sceneTransitionActive = false;
@@ -1530,11 +1561,11 @@
     const rodColors = ["#f1d58a", "#9ef2e4", "#7accdc", "#6dbbc6", "#d0e7bb"];
     [0.28, 0.5, 0.72].forEach((position, instrumentIndex) => {
       const x = viewWidth * position;
-      const ceilingY = viewHeight * (instrumentIndex === 1 ? 0.11 : 0.16);
+      const ceilingY = viewHeight * (instrumentIndex === 1 ? 0.06 : 0.14);
       const swing = Math.sin(time * 0.72 + instrumentIndex * 1.7) * 0.045;
-      const instrumentWidth = shortSide * (instrumentIndex === 1 ? 0.16 : 0.12);
-      const instrumentHeight = shortSide * (instrumentIndex === 1 ? 0.25 : 0.18);
-      const cordLength = viewHeight * (instrumentIndex === 1 ? 0.12 : 0.09);
+      const instrumentWidth = shortSide * (instrumentIndex === 1 ? 0.13 : 0.115);
+      const instrumentHeight = shortSide * (instrumentIndex === 1 ? 0.17 : 0.175);
+      const cordLength = viewHeight * (instrumentIndex === 1 ? 0.06 : 0.085);
 
       context.strokeStyle = "rgba(213, 186, 121, 0.72)";
       context.lineWidth = Math.max(1, shortSide * 0.003);
@@ -1778,11 +1809,17 @@
     } else if (currentLevel > 0 && sequenceMessage && sequenceMode === "awaiting_input") {
       sequenceMessage.textContent = `Resonance dampened on Disc ${disc.roman}! Wait for the shroud to clear.`;
     }
+
+    if (currentLevel > 0) {
+      const impulseDir = discIndex % 2 === 0 ? 1 : -1;
+      beamPhysics.angularVelocity += impulseDir * 0.16;
+      beamPhysics.crystalVel += impulseDir * 0.22;
+    }
   }
 
   function checkPlayerStrikeBlocked(discIndex) {
     const disc = planisphereDiscs[discIndex];
-    if (!disc || portalActivationStarted) return false;
+    if (!disc || portalActivationStarted || secondPortalStarted) return false;
     if (currentLevel > 0 && sequenceMode === "playing_prompt") return false;
 
     const topDampener = findCollidingDampener(discIndex, -Math.PI / 2);
@@ -1802,7 +1839,7 @@
   }
 
   function updateDampeners(deltaTime) {
-    if (portalActivationStarted || sequenceMode === "playing_prompt") return;
+    if (portalActivationStarted || secondPortalStarted || sequenceMode === "playing_prompt") return;
 
     acousticDampeners.forEach((dampener) => {
       dampener.hitFlashTimer = Math.max(0, dampener.hitFlashTimer - deltaTime * 2.2);
@@ -1902,7 +1939,7 @@
 
   function checkDiscSlotCrossings(discIndex) {
     const disc = planisphereDiscs[discIndex];
-    if (!disc || gameMode !== "playing" || portalActivationStarted) return;
+    if (!disc || gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
 
     const slot = getTopSlotIndex(disc);
     if (disc.lastSlotIndex === -1) {
@@ -2301,7 +2338,7 @@
   }
 
   function drawAcousticDampeners(context, geometry, time) {
-    if (gameMode !== "playing" || portalActivationStarted) return;
+    if (gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
     const shortSide = Math.min(viewWidth, viewHeight);
     const trackWidth = Math.max(3.5, shortSide * 0.0115);
 
@@ -2720,6 +2757,408 @@
     context.globalAlpha = 1;
   }
 
+  function resetBeamPhysics(levelIndex = 1) {
+    beamPhysics.angle = levelIndex === 2 ? -0.14 : 0.11;
+    beamPhysics.angularVelocity = 0;
+    beamPhysics.crystalPos = levelIndex === 2 ? -0.44 : 0.36;
+    beamPhysics.crystalVel = 0;
+    beamPhysics.counterweightOffset = 0;
+    beamPhysics.userTiltInput = 0;
+    beamPhysics.discMomentum = 0;
+    beamPhysics.stabilityHoldTimer = 0;
+    beamPhysics.crystalStabilized = false;
+    beamPhysics.stabilityScore = 62;
+    beamPhysics.trail.length = 0;
+    if (counterweightSlider) counterweightSlider.value = "0";
+  }
+
+  function nudgeBeamBalance(direction) {
+    if (currentLevel === 0 || gameMode !== "playing" || secondPortalStarted) return;
+    beamPhysics.angularVelocity += direction * 0.32;
+    beamPhysics.counterweightOffset = Math.max(
+      -1,
+      Math.min(1, beamPhysics.counterweightOffset + direction * 0.12),
+    );
+    if (counterweightSlider) {
+      counterweightSlider.value = String(Math.round(beamPhysics.counterweightOffset * 100));
+    }
+    updateBalanceHud();
+  }
+
+  function centerBeamCounterweight() {
+    if (currentLevel === 0 || gameMode !== "playing" || secondPortalStarted) return;
+    beamPhysics.counterweightOffset = 0;
+    beamPhysics.angularVelocity *= 0.4;
+    if (counterweightSlider) counterweightSlider.value = "0";
+    updateBalanceHud();
+  }
+
+  function updateBeamPhysics(deltaTime) {
+    if (currentLevel === 0 || secondPortalStarted) return;
+
+    const inertiaWeights = [1.3, 1.0, 0.75, 0.55];
+    let netDiscMomentum = 0;
+    let discWeightTorque = 0;
+    planisphereDiscs.forEach((disc, idx) => {
+      netDiscMomentum += disc.velocity * inertiaWeights[idx];
+      discWeightTorque += Math.sin(disc.rotation) * inertiaWeights[idx] * 0.055;
+    });
+    beamPhysics.discMomentum = netDiscMomentum;
+
+    const crystalTorque = beamPhysics.crystalPos * 1.35;
+    const counterweightTorque = beamPhysics.counterweightOffset * 1.95;
+    const momentumTorque = Math.max(-0.85, Math.min(0.85, netDiscMomentum * 0.16));
+    const springTorque = -beamPhysics.angle * 2.2;
+    const activeTiltTorque = beamPhysics.userTiltInput * 2.1;
+    const alpha =
+      crystalTorque +
+      counterweightTorque +
+      discWeightTorque +
+      momentumTorque +
+      springTorque +
+      activeTiltTorque -
+      beamPhysics.angularVelocity * 3.5;
+
+    beamPhysics.angularVelocity += alpha * deltaTime;
+    beamPhysics.angle = Math.max(-0.4, Math.min(0.4, beamPhysics.angle + beamPhysics.angularVelocity * deltaTime));
+
+    const crystalAccel =
+      Math.sin(beamPhysics.angle) * 3.6 -
+      beamPhysics.crystalPos * 0.35 -
+      beamPhysics.crystalVel * 2.2;
+    beamPhysics.crystalVel += crystalAccel * deltaTime;
+    beamPhysics.crystalPos += beamPhysics.crystalVel * deltaTime;
+
+    if (beamPhysics.crystalPos > 0.94) {
+      beamPhysics.crystalPos = 0.94;
+      beamPhysics.crystalVel *= -0.35;
+    } else if (beamPhysics.crystalPos < -0.94) {
+      beamPhysics.crystalPos = -0.94;
+      beamPhysics.crystalVel *= -0.35;
+    }
+
+    if (Math.abs(beamPhysics.crystalVel) > 0.03) {
+      beamPhysics.trail.push({ pos: beamPhysics.crystalPos, age: 0 });
+      if (beamPhysics.trail.length > 10) beamPhysics.trail.shift();
+    }
+    for (let i = beamPhysics.trail.length - 1; i >= 0; i -= 1) {
+      beamPhysics.trail[i].age += deltaTime;
+      if (beamPhysics.trail[i].age > 0.45) beamPhysics.trail.splice(i, 1);
+    }
+
+    const posFactor = 1 - Math.min(1, Math.abs(beamPhysics.crystalPos) / 0.85);
+    const angleFactor = 1 - Math.min(1, Math.abs(beamPhysics.angle) / 0.34);
+    const velFactor =
+      1 - Math.min(1, (Math.abs(beamPhysics.crystalVel) + Math.abs(beamPhysics.angularVelocity)) / 1.4);
+    beamPhysics.stabilityScore = Math.round((posFactor * 0.5 + angleFactor * 0.35 + velFactor * 0.15) * 100);
+    setCrystalStability(beamPhysics.stabilityScore);
+
+    const inEquilibrium = isBeamInEquilibrium();
+
+    if (inEquilibrium) {
+      beamPhysics.stabilityHoldTimer = Math.min(
+        beamPhysics.holdRequired,
+        beamPhysics.stabilityHoldTimer + deltaTime,
+      );
+      if (beamPhysics.stabilityHoldTimer >= beamPhysics.holdRequired) {
+        if (!beamPhysics.crystalStabilized) {
+          beamPhysics.crystalStabilized = true;
+          soundEngine.playMalletActivation(1, 0.85);
+        }
+      }
+    } else {
+      beamPhysics.stabilityHoldTimer = Math.max(0, beamPhysics.stabilityHoldTimer - deltaTime * 0.85);
+      if (Math.abs(beamPhysics.crystalPos) > 0.35 || Math.abs(beamPhysics.angle) > 0.18) {
+        beamPhysics.crystalStabilized = false;
+      }
+    }
+  }
+
+  function isBeamInEquilibrium() {
+    return (
+      Math.abs(beamPhysics.crystalPos) <= 0.19 &&
+      Math.abs(beamPhysics.angle) <= 0.095 &&
+      Math.abs(beamPhysics.crystalVel) <= 0.24 &&
+      Math.abs(beamPhysics.angularVelocity) <= 0.16
+    );
+  }
+
+  function updateBalanceHud() {
+    if (!balanceConsole || currentLevel === 0) return;
+
+    const tiltDeg = (beamPhysics.angle * 180) / Math.PI;
+    const beamReady = beamPhysics.crystalStabilized && isBeamInEquilibrium();
+    if (beamTiltReadout) {
+      const sign = tiltDeg >= 0 ? "+" : "";
+      beamTiltReadout.textContent = `TILT ${sign}${tiltDeg.toFixed(1)}°`;
+    }
+    if (crystalOffsetReadout) {
+      const pos = beamPhysics.crystalPos;
+      if (Math.abs(pos) < 0.05) {
+        crystalOffsetReadout.textContent = "POS CENTER";
+      } else {
+        crystalOffsetReadout.textContent = `POS ${pos >= 0 ? "+" : ""}${pos.toFixed(2)}`;
+      }
+    }
+    if (balanceCrystalPip) {
+      const pct = ((beamPhysics.crystalPos + 1) / 2) * 100;
+      balanceCrystalPip.style.left = `${Math.max(4, Math.min(96, pct)).toFixed(1)}%`;
+    }
+    if (balanceCounterweightPip) {
+      const cwPct = ((beamPhysics.counterweightOffset + 1) / 2) * 100;
+      balanceCounterweightPip.style.left = `${Math.max(4, Math.min(96, cwPct)).toFixed(1)}%`;
+    }
+    if (stabilizeHoldFill) {
+      const holdPct = (beamPhysics.stabilityHoldTimer / beamPhysics.holdRequired) * 100;
+      stabilizeHoldFill.style.width = `${Math.round(holdPct)}%`;
+    }
+
+    balanceConsole.classList.toggle("is-stabilized", beamReady);
+    if (balanceStateBadge) {
+      balanceStateBadge.textContent = secondPortalStarted
+        ? secondPortalActivated
+          ? "✦ PORTAL OPEN"
+          : "✦ OPENING..."
+        : beamReady
+          ? "✦ STABILIZED"
+          : Math.abs(beamPhysics.crystalPos) <= 0.19
+            ? "LOCKING..."
+            : "BALANCING";
+    }
+
+    if (gateSequencesPill) {
+      const totalRounds = getActiveSequenceRounds().length;
+      const doneCount = sequencesCompleted ? totalRounds : sequenceRoundIndex;
+      gateSequencesPill.textContent = sequencesCompleted
+        ? "SEQ ✓ READY"
+        : `SEQ ${doneCount}/${totalRounds}`;
+      gateSequencesPill.classList.toggle("is-ready", sequencesCompleted);
+    }
+    if (gateCrystalPill) {
+      gateCrystalPill.textContent = beamReady ? "BEAM ✓ READY" : "BEAM ···";
+      gateCrystalPill.classList.toggle("is-ready", beamReady);
+    }
+  }
+
+  function checkSecondPortalAwakening(deltaTime) {
+    if (currentLevel === 0) return;
+
+    if (secondPortalStarted) {
+      secondPortalTimer += deltaTime;
+      if (secondPortalTimer >= 3.0 && !secondPortalActivated) {
+        secondPortalActivated = true;
+        gameMode = "complete";
+        configureCompletionScreen("sequence");
+        showOverlay("completion-screen");
+      }
+      return;
+    }
+
+    if (
+      sequencesCompleted &&
+      beamPhysics.crystalStabilized &&
+      isBeamInEquilibrium() &&
+      sequenceMode !== "free_play"
+    ) {
+      secondPortalStarted = true;
+      secondPortalTimer = 0;
+      activePointerId = null;
+      activeDiscIndex = -1;
+      canvas.classList.remove("disc-dragging");
+      planisphereDiscs.forEach((disc) => {
+        disc.holdDirection = 0;
+      });
+      if (sequenceMessage) {
+        sequenceMessage.textContent = "Crystal stabilized & sequences mastered! The Second Portal awakens...";
+      }
+      playPortalAwakeningChord();
+      emitPhraseSuccessBurst();
+      updateBalanceHud();
+    }
+  }
+
+  function drawTiltingBalanceBeam(context, timestamp) {
+    if (currentLevel === 0 || gameMode !== "playing") return;
+
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const centerX = viewWidth * 0.5;
+    const centerY = viewHeight * 0.445;
+    const halfLen = Math.min(viewWidth * 0.19, shortSide * 0.28);
+    const time = timestamp / 1000;
+    const stabilized = beamPhysics.crystalStabilized;
+
+    context.save();
+    context.translate(centerX, centerY);
+
+    if (Math.abs(beamPhysics.discMomentum) > 0.15) {
+      const momDir = Math.sign(beamPhysics.discMomentum);
+      const momSpan = Math.min(Math.PI * 0.75, Math.abs(beamPhysics.discMomentum) * 0.25);
+      const startA = momDir > 0 ? -Math.PI / 2 - momSpan : -Math.PI / 2;
+      const endA = momDir > 0 ? -Math.PI / 2 : -Math.PI / 2 + momSpan;
+      context.save();
+      context.strokeStyle = "rgba(140, 240, 224, 0.62)";
+      context.lineWidth = Math.max(1.5, shortSide * 0.004);
+      context.beginPath();
+      context.arc(0, 0, shortSide * 0.052, startA, endA);
+      context.stroke();
+      context.restore();
+    }
+
+    const fulcrumHeight = shortSide * 0.044;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(-fulcrumHeight * 0.55, fulcrumHeight);
+    context.lineTo(fulcrumHeight * 0.55, fulcrumHeight);
+    context.closePath();
+    context.fillStyle = "rgba(28, 43, 62, 0.9)";
+    context.fill();
+    context.strokeStyle = stabilized ? "#a8fff0" : "rgba(230, 197, 118, 0.78)";
+    context.lineWidth = 1.4;
+    context.stroke();
+
+    context.save();
+    context.rotate(beamPhysics.angle);
+
+    const zoneHalf = halfLen * 0.19;
+    context.fillStyle = stabilized
+      ? "rgba(128, 255, 226, 0.26)"
+      : "rgba(114, 224, 214, 0.14)";
+    context.fillRect(-zoneHalf, -shortSide * 0.012, zoneHalf * 2, shortSide * 0.024);
+    context.strokeStyle = stabilized ? "#baffec" : "rgba(140, 224, 214, 0.55)";
+    context.lineWidth = 1;
+    context.strokeRect(-zoneHalf, -shortSide * 0.012, zoneHalf * 2, shortSide * 0.024);
+
+    const beamGrad = context.createLinearGradient(-halfLen, 0, halfLen, 0);
+    beamGrad.addColorStop(0, "#755830");
+    beamGrad.addColorStop(0.5, stabilized ? "#9ff6e4" : "#f0cb78");
+    beamGrad.addColorStop(1, "#755830");
+    context.strokeStyle = beamGrad;
+    context.lineWidth = Math.max(3.5, shortSide * 0.009);
+    context.beginPath();
+    context.moveTo(-halfLen, 0);
+    context.lineTo(halfLen, 0);
+    context.stroke();
+
+    [-0.78, -0.44, 0.44, 0.78].forEach((posFactor, idx) => {
+      const nx = posFactor * halfLen;
+      const disc = planisphereDiscs[idx];
+      const weightRadius = Math.max(2.6, shortSide * 0.006);
+      context.beginPath();
+      context.arc(nx, 0, weightRadius, 0, Math.PI * 2);
+      context.fillStyle = disc ? disc.bright : "#e8c878";
+      context.fill();
+    });
+
+    const cwX = beamPhysics.counterweightOffset * halfLen * 0.88;
+    context.fillStyle = "#f5cf73";
+    context.beginPath();
+    context.moveTo(cwX, shortSide * 0.012);
+    context.lineTo(cwX - shortSide * 0.008, shortSide * 0.026);
+    context.lineTo(cwX + shortSide * 0.008, shortSide * 0.026);
+    context.closePath();
+    context.fill();
+
+    beamPhysics.trail.forEach((pt) => {
+      const trailAlpha = Math.max(0, 1 - pt.age / 0.45) * 0.42;
+      context.fillStyle = `rgba(143, 255, 234, ${trailAlpha})`;
+      context.beginPath();
+      context.arc(pt.pos * halfLen * 0.88, -shortSide * 0.012, shortSide * 0.006, 0, Math.PI * 2);
+      context.fill();
+    });
+
+    const crystalX = beamPhysics.crystalPos * halfLen * 0.88;
+    const crystalY = -shortSide * 0.015;
+    const crystalSize = Math.max(8, shortSide * 0.024);
+    context.save();
+    context.translate(crystalX, crystalY);
+    context.rotate(beamPhysics.crystalVel * 0.25);
+    context.shadowColor = stabilized ? "#baffec" : "#67e6d4";
+    context.shadowBlur = shortSide * (stabilized ? 0.04 : 0.022);
+    context.beginPath();
+    context.moveTo(0, -crystalSize);
+    context.lineTo(crystalSize * 0.62, 0);
+    context.lineTo(0, crystalSize * 0.65);
+    context.lineTo(-crystalSize * 0.62, 0);
+    context.closePath();
+    const crysGrad = context.createLinearGradient(0, -crystalSize, 0, crystalSize * 0.65);
+    crysGrad.addColorStop(0, "#ecfffb");
+    crysGrad.addColorStop(0.55, stabilized ? "#8fffea" : "#55c9be");
+    crysGrad.addColorStop(1, "#1e5b72");
+    context.fillStyle = crysGrad;
+    context.fill();
+    context.strokeStyle = "#e6fff8";
+    context.lineWidth = 1.1;
+    context.stroke();
+    context.restore();
+
+    context.restore();
+
+    context.beginPath();
+    context.arc(0, 0, Math.max(4, shortSide * 0.009), 0, Math.PI * 2);
+    context.fillStyle = stabilized ? "#baffec" : "#f5cf73";
+    context.fill();
+    if (stabilized && motionEnabled) {
+      context.beginPath();
+      context.arc(0, 0, shortSide * (0.016 + Math.sin(time * 4) * 0.003), 0, Math.PI * 2);
+      context.strokeStyle = "rgba(168, 255, 240, 0.65)";
+      context.lineWidth = 1.2;
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawSecondPortalActivation(context) {
+    if (!secondPortalStarted || currentLevel === 0) return;
+
+    const geometry = getDiscGeometry();
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const progress = motionEnabled ? Math.min(secondPortalTimer / 3.0, 1) : 1;
+    const beamY = viewHeight * 0.445;
+
+    context.save();
+    const tetherGrad = context.createLinearGradient(0, beamY, 0, geometry.centerY);
+    tetherGrad.addColorStop(0, `rgba(186, 255, 242, ${0.4 + progress * 0.5})`);
+    tetherGrad.addColorStop(1, `rgba(110, 232, 244, ${0.65 + progress * 0.35})`);
+    context.strokeStyle = tetherGrad;
+    context.lineWidth = Math.max(3, shortSide * (0.008 + progress * 0.014));
+    context.beginPath();
+    context.moveTo(geometry.centerX, beamY);
+    context.lineTo(geometry.centerX, geometry.centerY);
+    context.stroke();
+
+    const vortexRadius = shortSide * (0.11 + progress * 0.44);
+    const glow = context.createRadialGradient(
+      geometry.centerX,
+      geometry.centerY,
+      0,
+      geometry.centerX,
+      geometry.centerY,
+      vortexRadius * 1.25,
+    );
+    glow.addColorStop(0, `rgba(220, 255, 250, ${0.38 + progress * 0.45})`);
+    glow.addColorStop(0.42, `rgba(92, 224, 238, ${0.22 + progress * 0.25})`);
+    glow.addColorStop(1, "rgba(74, 150, 226, 0)");
+    context.fillStyle = glow;
+    context.fillRect(
+      geometry.centerX - vortexRadius * 1.3,
+      geometry.centerY - vortexRadius * 1.3,
+      vortexRadius * 2.6,
+      vortexRadius * 2.6,
+    );
+
+    context.translate(geometry.centerX, geometry.centerY);
+    for (let ring = 0; ring < 3; ring += 1) {
+      const r = shortSide * (0.09 + ((progress + ring * 0.33) % 1) * 0.36);
+      context.globalAlpha = 0.72 * (1 - ((progress + ring * 0.33) % 1));
+      context.strokeStyle = ring % 2 === 0 ? "#baffec" : "#d8c4ff";
+      context.lineWidth = Math.max(1.4, shortSide * 0.004);
+      context.beginPath();
+      context.ellipse(0, 0, r, r * 0.34, 0, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.restore();
+  }
+
   function drawPortalActivation(context) {
     if (!portalActivationStarted) return;
 
@@ -3061,12 +3500,17 @@
     sequencePlaybackIndex = -1;
     sequenceErrorIndex = -1;
     sequenceHintRevealed = false;
+    sequencesCompleted = false;
+    secondPortalStarted = false;
+    secondPortalTimer = 0;
+    secondPortalActivated = false;
     sequenceMode = "playing_prompt";
     if (sequenceTracker) sequenceTracker.hidden = false;
     if (chamberObjective) chamberObjective.hidden = true;
     if (puzzleTracker) puzzleTracker.hidden = true;
-    setCrystalStability(100);
+    if (balanceConsole) balanceConsole.hidden = false;
     renderSequenceHud();
+    updateBalanceHud();
     if (gameMode === "playing") {
       playSequencePrompt();
     }
@@ -3116,11 +3560,11 @@
       if (enterChamberButton) enterChamberButton.hidden = false;
       if (freeResonanceButton) freeResonanceButton.hidden = true;
     } else if (currentLevel === 1) {
-      if (completionEyebrow) completionEyebrow.textContent = "LUNAR HARMONICS RESTORED";
-      if (completionTitle) completionTitle.textContent = "The Silver Orbit resonates";
+      if (completionEyebrow) completionEyebrow.textContent = "SECOND PORTAL AWAKENED";
+      if (completionTitle) completionTitle.textContent = "The second portal opens";
       if (completionCopy) {
         completionCopy.textContent =
-          "Every lunar phrase answered in tune. The deeper chamber awaits.";
+          "The lunar phrases and stabilized crystal beam reveal a passage into the Sunken Scale.";
       }
       if (enterChamberLabel) enterChamberLabel.textContent = "DESCEND TO SUNKEN SCALE";
       if (enterChamberButton) enterChamberButton.hidden = false;
@@ -3138,7 +3582,7 @@
   }
 
   function submitSequenceNote(discIndex, pitch) {
-    if (currentLevel === 0 || sequenceMode !== "awaiting_input") return;
+    if (currentLevel === 0 || secondPortalStarted || sequenceMode !== "awaiting_input") return;
 
     const rounds = getActiveSequenceRounds();
     const phrase = getActivePhrase();
@@ -3149,7 +3593,8 @@
       sequenceStepIndex += 1;
       sequenceErrorIndex = -1;
       sequenceHintRevealed = false;
-      setCrystalStability(crystalStability + 10);
+      beamPhysics.crystalVel -= beamPhysics.crystalPos * 0.32;
+      beamPhysics.angularVelocity -= beamPhysics.angle * 0.36;
       emitFloatingNote(discIndex, pitch, "match");
       emitDiscRipple(discIndex, 1.1, "#baffec");
 
@@ -3172,18 +3617,15 @@
           }, 1350);
           sequenceTimers.push(nextId);
         } else {
-          if (sequenceMessage) {
-            sequenceMessage.textContent = "All lunar phrases resonated in harmony!";
-          }
+          sequencesCompleted = true;
           renderSequenceHud();
-          playPortalAwakeningChord();
-          const winId = window.setTimeout(() => {
-            if (gameMode !== "playing") return;
-            gameMode = "complete";
-            configureCompletionScreen("sequence");
-            showOverlay("completion-screen");
-          }, 1450);
-          sequenceTimers.push(winId);
+          updateBalanceHud();
+          if (beamPhysics.crystalStabilized) {
+            checkSecondPortalAwakening(0);
+          } else if (sequenceMessage) {
+            sequenceMessage.textContent =
+              "Sequences mastered! Stabilize the crystal beam to open the Second Portal.";
+          }
         }
       } else {
         if (sequenceMessage) {
@@ -3193,7 +3635,8 @@
       }
     } else {
       sequenceErrorIndex = sequenceStepIndex;
-      setCrystalStability(Math.max(15, crystalStability - 12));
+      beamPhysics.crystalVel += beamPhysics.crystalPos >= 0 ? 0.24 : -0.24;
+      beamPhysics.angularVelocity += beamPhysics.crystalPos >= 0 ? 0.14 : -0.14;
       soundEngine.playSequenceError(discIndex);
       emitErrorRipple(discIndex);
       const playedDisc = planisphereDiscs[discIndex];
@@ -3217,10 +3660,15 @@
     gameHud.hidden = true;
     puzzleTracker.hidden = true;
     if (sequenceTracker) sequenceTracker.hidden = true;
+    if (balanceConsole) balanceConsole.hidden = true;
     chamberObjective.hidden = true;
     portalActivationStarted = false;
     portalActivationTimer = 0;
     portalActivated = false;
+    sequencesCompleted = false;
+    secondPortalStarted = false;
+    secondPortalTimer = 0;
+    secondPortalActivated = false;
     resetDiscStates();
     sceneTransitionActive = false;
     transitionTargetScene = null;
@@ -3254,7 +3702,12 @@
     soundEngine.setScene("amphitheater");
     puzzleTracker.hidden = false;
     if (sequenceTracker) sequenceTracker.hidden = true;
+    if (balanceConsole) balanceConsole.hidden = true;
     chamberObjective.hidden = true;
+    sequencesCompleted = false;
+    secondPortalStarted = false;
+    secondPortalTimer = 0;
+    secondPortalActivated = false;
     resetDiscStates();
     createLevelDampeners(levelIndex);
     hoveredDiscIndex = -1;
@@ -3277,22 +3730,29 @@
     soundEngine.unlock();
     currentLevel = levelIndex;
     resetDiscStates();
+    resetBeamPhysics(levelIndex);
     createLevelDampeners(levelIndex);
     selectedDiscIndex = 0;
     portalActivationStarted = false;
     portalActivationTimer = 0;
     portalActivated = false;
+    sequencesCompleted = false;
+    secondPortalStarted = false;
+    secondPortalTimer = 0;
+    secondPortalActivated = false;
     gameMode = "transition";
     gameHud.hidden = false;
     puzzleTracker.hidden = true;
     chamberObjective.hidden = true;
     if (sequenceTracker) sequenceTracker.hidden = false;
-    setCrystalStability(100);
+    if (balanceConsole) balanceConsole.hidden = false;
+    setCrystalStability(beamPhysics.stabilityScore);
     updateLevelHud();
     selectDisc(0, { silent: true });
     hideOverlays();
     updateDiscHud();
     updateHazardHud();
+    updateBalanceHud();
 
     if (currentScene === "resonance") {
       soundEngine.setScene("resonance");
@@ -3461,7 +3921,7 @@
 
   function strikeDiscNote(discIndex) {
     const disc = planisphereDiscs[discIndex];
-    if (!disc || gameMode !== "playing" || portalActivationStarted) return;
+    if (!disc || gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
 
     selectDisc(discIndex, { silent: true });
     const struck = triggerMalletStrike(discIndex, disc.pitch, {
@@ -3483,7 +3943,7 @@
       throw new Error(`Unknown musical pitch: ${pitch}`);
     }
 
-    if (portalActivationStarted) return;
+    if (portalActivationStarted || secondPortalStarted) return;
 
     const disc = planisphereDiscs[selectedDiscIndex];
     disc.pitch = pitch;
@@ -3510,6 +3970,7 @@
     if (!planisphereDiscs[index]) {
       throw new Error(`Unknown planisphere disc: ${index}`);
     }
+    if (secondPortalStarted) return;
 
     const changed = selectedDiscIndex !== index;
     selectedDiscIndex = index;
@@ -3535,7 +3996,7 @@
 
   function stepDiscRotation(discIndex, direction, stepAngle = Math.PI / 12) {
     const disc = planisphereDiscs[discIndex];
-    if (!disc || gameMode !== "playing" || portalActivationStarted) return;
+    if (!disc || gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
 
     selectDisc(discIndex, { silent: true });
     const delta = direction * stepAngle;
@@ -3686,41 +4147,41 @@
 
     constellationSteps.forEach((step) => {
       step.addEventListener("click", () => {
-        if (gameMode !== "playing" || portalActivationStarted) return;
+        if (gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
         selectDisc(Number(step.dataset.constellationStep));
       });
     });
 
     discSelectButtons.forEach((button) => {
       button.addEventListener("click", () => {
-        if (gameMode !== "playing" || portalActivationStarted) return;
+        if (gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
         selectDisc(Number(button.dataset.selectDisc));
       });
     });
 
     discStrikeButtons.forEach((button) => {
       button.addEventListener("click", () => {
-        if (gameMode !== "playing" || portalActivationStarted) return;
+        if (gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
         strikeDiscNote(Number(button.dataset.strikeDisc));
       });
     });
 
     if (replaySequenceButton) {
       replaySequenceButton.addEventListener("click", () => {
-        if (gameMode !== "playing" || currentLevel === 0) return;
+        if (gameMode !== "playing" || currentLevel === 0 || secondPortalStarted) return;
         soundEngine.unlock();
         playSequencePrompt();
       });
     }
     if (hintSequenceButton) {
       hintSequenceButton.addEventListener("click", () => {
-        if (gameMode !== "playing" || currentLevel === 0) return;
+        if (gameMode !== "playing" || currentLevel === 0 || secondPortalStarted) return;
         revealSequenceHint();
       });
     }
     if (startSequenceButton) {
       startSequenceButton.addEventListener("click", () => {
-        if (gameMode !== "playing" || currentLevel === 0) return;
+        if (gameMode !== "playing" || currentLevel === 0 || secondPortalStarted) return;
         soundEngine.unlock();
         startSequenceChallenge(currentLevel);
       });
@@ -3744,7 +4205,7 @@
 
       button.addEventListener("pointerdown", (event) => {
         if (event.pointerType === "mouse" && event.button !== 0) return;
-        if (gameMode !== "playing" || portalActivationStarted) return;
+        if (gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
 
         event.preventDefault();
         button.classList.add("is-active");
@@ -3752,7 +4213,7 @@
 
         const timerId = window.setTimeout(() => {
           holdButtonTimers.delete(button);
-          if (gameMode === "playing" && !portalActivationStarted) {
+          if (gameMode === "playing" && !portalActivationStarted && !secondPortalStarted) {
             planisphereDiscs[discIndex].targetRotation = null;
             planisphereDiscs[discIndex].holdDirection = direction;
           }
@@ -3772,6 +4233,40 @@
     });
 
     document.getElementById("pause-button").addEventListener("click", pauseGame);
+    const bindTiltButton = (button, dir) => {
+      if (!button) return;
+      const stopTilt = () => {
+        beamPhysics.userTiltInput = 0;
+        button.classList.remove("is-active");
+      };
+      button.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        if (gameMode !== "playing" || currentLevel === 0 || secondPortalStarted) return;
+        event.preventDefault();
+        button.classList.add("is-active");
+        nudgeBeamBalance(dir);
+        beamPhysics.userTiltInput = dir;
+        button.setPointerCapture?.(event.pointerId);
+      });
+      button.addEventListener("pointerup", stopTilt);
+      button.addEventListener("pointercancel", stopTilt);
+      button.addEventListener("lostpointercapture", stopTilt);
+      button.addEventListener("click", (event) => {
+        if (event.detail === 0) nudgeBeamBalance(dir);
+      });
+    };
+    bindTiltButton(tiltLeftButton, -1);
+    bindTiltButton(tiltRightButton, 1);
+    if (tiltCenterButton) {
+      tiltCenterButton.addEventListener("click", centerBeamCounterweight);
+    }
+    if (counterweightSlider) {
+      counterweightSlider.addEventListener("input", () => {
+        if (gameMode !== "playing" || currentLevel === 0 || secondPortalStarted) return;
+        beamPhysics.counterweightOffset = Number(counterweightSlider.value) / 100;
+        updateBalanceHud();
+      });
+    }
     if (soundToggleButton) {
       soundToggleButton.addEventListener("click", () => {
         soundEngine.unlock();
@@ -3840,7 +4335,7 @@
         return;
       }
 
-      if (gameMode !== "playing" || portalActivationStarted) return;
+      if (gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
 
       if (event.key >= "1" && event.key <= "4") {
         selectDisc(Number(event.key) - 1);
@@ -3849,7 +4344,15 @@
 
       const key = event.key.toLowerCase();
       const selectedDisc = planisphereDiscs[selectedDiscIndex];
-      if (event.key === " ") {
+      if (key === "q" || event.key === "[") {
+        nudgeBeamBalance(-1);
+        event.preventDefault();
+        return;
+      } else if (key === "e" || event.key === "]") {
+        nudgeBeamBalance(1);
+        event.preventDefault();
+        return;
+      } else if (event.key === " ") {
         strikeDiscNote(selectedDiscIndex);
         event.preventDefault();
         return;
@@ -3928,7 +4431,7 @@
       disc.soundingTimer = Math.max(0, disc.soundingTimer - deltaTime * 2.6);
       disc.dampenedTimer = Math.max(0, disc.dampenedTimer - deltaTime);
 
-      if (index === activeDiscIndex || portalActivationStarted) return;
+      if (index === activeDiscIndex || portalActivationStarted || secondPortalStarted) return;
 
       if (disc.holdDirection !== 0) {
         const targetVel = disc.holdDirection * 1.65;
@@ -3969,7 +4472,13 @@
       checkDiscSlotCrossings(index);
     });
 
-    if (currentLevel === 0) updatePuzzleState(deltaTime);
+    if (currentLevel === 0) {
+      updatePuzzleState(deltaTime);
+    } else {
+      updateBeamPhysics(deltaTime);
+      checkSecondPortalAwakening(deltaTime);
+      updateBalanceHud();
+    }
     updateDiscHud();
     updateHazardHud();
   }
@@ -4023,7 +4532,12 @@
 
     context.globalAlpha = 1;
     drawPlanisphere(context, motionEnabled ? timestamp : 0);
-    if (currentLevel === 0) drawPortalActivation(context);
+    if (currentLevel > 0) {
+      drawTiltingBalanceBeam(context, motionEnabled ? timestamp : 0);
+      drawSecondPortalActivation(context);
+    } else {
+      drawPortalActivation(context);
+    }
   }
 
   function frame(timestamp) {
@@ -4048,7 +4562,7 @@
   window.visualViewport?.addEventListener("resize", resizeCanvas);
   canvas.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    if (gameMode !== "playing" || portalActivationStarted) return;
+    if (gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
 
     const bounds = canvas.getBoundingClientRect();
     const discIndex = findDiscAt(event.clientX - bounds.left, event.clientY - bounds.top);
@@ -4095,7 +4609,7 @@
   canvas.addEventListener(
     "wheel",
     (event) => {
-      if (gameMode !== "playing" || portalActivationStarted) return;
+      if (gameMode !== "playing" || portalActivationStarted || secondPortalStarted) return;
       const bounds = canvas.getBoundingClientRect();
       const discIndex = findDiscAt(event.clientX - bounds.left, event.clientY - bounds.top);
       if (discIndex === -1) return;

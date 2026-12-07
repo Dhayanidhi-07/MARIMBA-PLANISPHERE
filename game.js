@@ -5605,6 +5605,55 @@
     });
   }
 
+  function drawGrandAmphitheaterEnvironment(context, seconds) {
+    const minDim = Math.min(viewWidth, viewHeight);
+    const shift = getParallaxOffset(0.18);
+    const cx = viewWidth * 0.5 + shift.x;
+    const cy = viewHeight * 0.5 + shift.y;
+
+    context.save();
+    // 1. Dramatic Lighting & Central Legendary Crystal Chamber Aura
+    const chamberGrad = context.createRadialGradient(cx, cy, minDim * 0.05, cx, cy, minDim * 0.62);
+    chamberGrad.addColorStop(0, "rgba(158, 255, 216, 0.14)");
+    chamberGrad.addColorStop(0.45, "rgba(120, 180, 255, 0.08)");
+    chamberGrad.addColorStop(1, "rgba(12, 18, 36, 0)");
+    context.fillStyle = chamberGrad;
+    context.beginPath();
+    context.arc(cx, cy, minDim * 0.62, 0, Math.PI * 2);
+    context.fill();
+
+    // 2. Enormous Rotating Astronomical Rings
+    const ringSpecs = [
+      { r: 0.44, speed: 0.045, color: "rgba(245, 207, 115, 0.22)", dash: [14, 10] },
+      { r: 0.52, speed: -0.032, color: "rgba(140, 224, 214, 0.18)", dash: [8, 14] },
+      { r: 0.6, speed: 0.022, color: "rgba(200, 180, 255, 0.14)", dash: [22, 12] },
+    ];
+    ringSpecs.forEach((ring) => {
+      context.save();
+      context.translate(cx, cy);
+      context.rotate(seconds * ring.speed);
+      context.strokeStyle = ring.color;
+      context.lineWidth = 1.6;
+      context.setLineDash(ring.dash);
+      context.beginPath();
+      context.ellipse(0, 0, minDim * ring.r, minDim * ring.r * 0.78, 0, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    });
+
+    // 3. Glowing Constellation Pathways bridging rings
+    context.strokeStyle = "rgba(164, 224, 255, 0.16)";
+    context.lineWidth = 1.2;
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2 + seconds * 0.015;
+      context.beginPath();
+      context.moveTo(cx + Math.cos(a) * minDim * 0.28, cy + Math.sin(a) * minDim * 0.22);
+      context.lineTo(cx + Math.cos(a + 0.35) * minDim * 0.56, cy + Math.sin(a + 0.35) * minDim * 0.44);
+      context.stroke();
+    }
+    context.restore();
+  }
+
   function drawGrandCelestialTemple(context, seconds) {
     const minDim = Math.min(viewWidth, viewHeight);
 
@@ -5727,6 +5776,7 @@
     });
 
     drawObservatoryEnvironment(context, seconds);
+    drawGrandAmphitheaterEnvironment(context, seconds);
     drawGrandCelestialTemple(context, seconds);
 
     particleField.forEach((particle) => {

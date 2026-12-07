@@ -357,6 +357,16 @@
     phase: i * 1.4,
     depth: 0.14,
   }));
+  const multiDiscSyncState = {
+    syncedCount: 0,
+    totalDiscs: 6,
+    syncRatio: 0,
+    isFullySynced: false,
+    holdTimer: 0,
+    requiredHold: 1.2,
+    validated: false,
+    pulseTimer: 0,
+  };
   const thirdPortalState = {
     started: false,
     progress: 0,
@@ -2765,6 +2775,67 @@
     });
   }
 
+  function updateMultiDiscSyncEngine(deltaTime) {
+    let synced = 0;
+    planisphereDiscs.forEach((disc, idx) => {
+      if (isDiscAlignedToPitch(idx, disc.requiredPitch)) {
+        synced += 1;
+      }
+    });
+    multiDiscSyncState.syncedCount = synced;
+    multiDiscSyncState.totalDiscs = planisphereDiscs.length;
+    multiDiscSyncState.syncRatio = synced / Math.max(1, planisphereDiscs.length);
+    multiDiscSyncState.isFullySynced = synced === planisphereDiscs.length;
+
+    if (multiDiscSyncState.isFullySynced) {
+      multiDiscSyncState.holdTimer += deltaTime;
+      if (!multiDiscSyncState.validated && multiDiscSyncState.holdTimer >= multiDiscSyncState.requiredHold) {
+        multiDiscSyncState.validated = true;
+        multiDiscSyncState.pulseTimer = 1.0;
+        soundEngine.playSequenceSuccess(2);
+      }
+    } else {
+      multiDiscSyncState.holdTimer = Math.max(0, multiDiscSyncState.holdTimer - deltaTime * 1.5);
+    }
+
+    if (multiDiscSyncState.pulseTimer > 0) {
+      multiDiscSyncState.pulseTimer = Math.max(0, multiDiscSyncState.pulseTimer - deltaTime);
+    }
+  }
+
+  function drawMultiDiscSyncIndicators(context, geometry, seconds) {
+    const count = planisphereDiscs.length;
+    const ringR = 19;
+    const gap = 0.14;
+    const segSpan = (Math.PI * 2) / count - gap;
+
+    context.save();
+    planisphereDiscs.forEach((disc, idx) => {
+      const synced = isDiscAlignedToPitch(idx, disc.requiredPitch);
+      const startA = -Math.PI / 2 + idx * ((Math.PI * 2) / count) + gap * 0.5;
+      context.strokeStyle = synced
+        ? disc.bright
+        : "rgba(180, 198, 228, 0.22)";
+      context.lineWidth = synced ? 3.2 : 1.6;
+      context.beginPath();
+      context.arc(geometry.centerX, geometry.centerY, ringR, startA, startA + segSpan);
+      context.stroke();
+    });
+
+    if (multiDiscSyncState.syncRatio > 0) {
+      const resonanceAlpha =
+        (0.12 + multiDiscSyncState.syncRatio * 0.25) *
+        (0.85 + Math.sin(seconds * 3.2) * 0.15) +
+        multiDiscSyncState.pulseTimer * 0.35;
+      context.strokeStyle = `rgba(158, 255, 216, ${Math.min(0.9, resonanceAlpha)})`;
+      context.lineWidth = 1.8;
+      context.beginPath();
+      context.arc(geometry.centerX, geometry.centerY, ringR + 5, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.restore();
+  }
+
   function updateThirdPortalActivation(deltaTime) {
     if (currentLevel < 2) return;
     const allConstellationsRevealed = shatteredConstellationSections.every((s) => s.revealed);
@@ -3040,6 +3111,7 @@
     drawStageMechanicalTrain(context, geometry);
     drawShatteredConstellation(context, geometry, time);
     drawPrecisionTimingAndCountdown(context, geometry, time);
+    drawMultiDiscSyncIndicators(context, geometry, time);
     drawNetworkConnections(context, geometry, time);
 
     if (currentLevel === 0 && gameMode === "playing") {
@@ -5065,6 +5137,7 @@
     updateCamera(deltaTime, performance.now() / 1000);
     updateConstellationReconstruction(deltaTime);
     updatePrecisionMechanics(deltaTime);
+    updateMultiDiscSyncEngine(deltaTime);
     updateThirdPortalActivation(deltaTime);
 
     for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {

@@ -4393,7 +4393,7 @@
 
   function createAmbientFields() {
     const area = viewWidth * viewHeight;
-    const starCount = Math.min(240, Math.max(70, Math.round(area / 6200)));
+    const starCount = Math.min(360, Math.max(220, Math.round(area / 3200)));
     const particleCount = Math.min(30, Math.max(12, Math.round(area / 42000)));
     const starColors = ["219, 231, 255", "183, 199, 255", "255, 232, 214"];
 

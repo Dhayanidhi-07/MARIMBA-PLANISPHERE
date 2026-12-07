@@ -664,6 +664,8 @@
     { name: "The First Resonance", number: "LEVEL I" },
     { name: "The Silver Orbit", number: "LEVEL II" },
     { name: "The Sunken Scale", number: "LEVEL III" },
+    { name: "The Astral Nexus", number: "LEVEL IV" },
+    { name: "The Celestial Zenith", number: "LEVEL V" },
   ];
   const sequenceChallenges = {
     1: [
@@ -723,6 +725,51 @@
           { disc: 2, pitch: "G" },
           { disc: 3, pitch: "B" },
           { disc: 2, pitch: "A" },
+          { disc: 0, pitch: "C" },
+        ],
+      },
+    ],
+    3: [
+      {
+        title: "PHRASE I · ASTRAL HARMONY",
+        notes: [
+          { disc: 0, pitch: "C" },
+          { disc: 2, pitch: "G" },
+          { disc: 4, pitch: "D" },
+          { disc: 5, pitch: "A" },
+        ],
+      },
+      {
+        title: "PHRASE II · NEXUS CONVERGENCE",
+        notes: [
+          { disc: 1, pitch: "E" },
+          { disc: 3, pitch: "B" },
+          { disc: 5, pitch: "A" },
+          { disc: 4, pitch: "D" },
+          { disc: 0, pitch: "C" },
+        ],
+      },
+    ],
+    4: [
+      {
+        title: "PHRASE I · CELESTIAL CROWN",
+        notes: [
+          { disc: 0, pitch: "C" },
+          { disc: 1, pitch: "E" },
+          { disc: 2, pitch: "G" },
+          { disc: 4, pitch: "D" },
+          { disc: 6, pitch: "F" },
+        ],
+      },
+      {
+        title: "PHRASE II · SEVEN-DISC FINALE",
+        notes: [
+          { disc: 6, pitch: "F" },
+          { disc: 5, pitch: "A" },
+          { disc: 4, pitch: "D" },
+          { disc: 3, pitch: "B" },
+          { disc: 2, pitch: "G" },
+          { disc: 1, pitch: "E" },
           { disc: 0, pitch: "C" },
         ],
       },
@@ -6180,6 +6227,13 @@
     cameraState.targetX = Math.max(-1, Math.min(1, normX)) * cameraState.maxPanX;
     cameraState.targetY = Math.max(-1, Math.min(1, normY)) * cameraState.maxPanY;
   });
+
+  window.MarimbaPlanisphereModule = {
+    getLevelCount: () => levels.length,
+    getCurrentLevel: () => currentLevel,
+    getScore: () => computeFinalScore(),
+    getSavedProgress: () => victorySequenceState.savedProgress,
+  };
 
   resizeCanvas();
   createParticleGlow();

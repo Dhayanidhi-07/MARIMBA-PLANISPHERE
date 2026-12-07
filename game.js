@@ -303,6 +303,38 @@
       glyphs: 5,
       rotation: 5.1,
     },
+    {
+      id: "zenith",
+      name: "Zenith",
+      roman: "VI",
+      radius: 0.13,
+      speed: 0.23,
+      velocity: 0,
+      targetRotation: null,
+      holdDirection: 0,
+      pulseTimer: 0,
+      alignFlashTimer: 0,
+      malletStrikeTimer: 0,
+      soundingTimer: 0,
+      lastSlotIndex: -1,
+      lastNoteTime: 0,
+      lastTickTime: 0,
+      dampenedTimer: 0,
+      mechanicalPhase: 0,
+      gearRatio: 6.2,
+      octave: 7,
+      timbre: "crystal",
+      pan: -0.22,
+      malletHardness: 0.45,
+      sustain: 1.25,
+      color: "#4d8a74",
+      bright: "#9effd8",
+      pitchColor: "#d9fff0",
+      pitch: "C",
+      requiredPitch: "A",
+      glyphs: 4,
+      rotation: 0.9,
+    },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
   const templePillars = [
@@ -442,6 +474,11 @@
     [
       { target: 3, ratio: 0.5 },
       { target: 0, ratio: -0.25 },
+      { target: 5, ratio: -0.8 },
+    ],
+    [
+      { target: 4, ratio: 0.45 },
+      { target: 1, ratio: -0.3 },
     ],
   ];
   const overlayScreens = Array.from(document.querySelectorAll(".overlay-screen"));
@@ -3364,7 +3401,7 @@
   function updateBeamPhysics(deltaTime) {
     if (currentLevel === 0 || secondPortalStarted) return;
 
-    const inertiaWeights = [1.3, 1.0, 0.78, 0.58, 0.42];
+    const inertiaWeights = [1.3, 1.0, 0.78, 0.58, 0.42, 0.3];
     let netDiscMomentum = 0;
     let discWeightTorque = 0;
     planisphereDiscs.forEach((disc, idx) => {

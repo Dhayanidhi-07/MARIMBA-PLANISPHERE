@@ -206,18 +206,18 @@
       portal: { x: 0.90, y: 0.70 },
     },
     {
-      name: "Symphony of Falling Stars",
-      objective: "Align 6 harmonic discs amid falling stars and shifting acoustic hazards.",
+      name: "The Symphony Temple",
+      objective: "Restore the forgotten melodies and awaken the Symphony Temple.",
       targets: ["C", "D", "E", "G", "A", "B"],
       dampeners: 3,
       envForce: 0.28,
       platforms: [
-        { x: 0.05, y: 0.82, w: 0.90, h: 0.04 },
-        { x: 0.08, y: 0.64, w: 0.15, h: 0.03 },
-        { x: 0.26, y: 0.50, w: 0.15, h: 0.03 },
-        { x: 0.44, y: 0.38, w: 0.15, h: 0.03 },
-        { x: 0.62, y: 0.50, w: 0.15, h: 0.03 },
-        { x: 0.78, y: 0.64, w: 0.15, h: 0.03 },
+        { x: 0.05, y: 0.82, w: 0.90, h: 0.04, type: "static" },
+        { x: 0.08, y: 0.64, w: 0.15, h: 0.03, type: "cyan_note", note: "C" },
+        { x: 0.26, y: 0.50, w: 0.15, h: 0.03, type: "golden_rhythm", note: "E" },
+        { x: 0.44, y: 0.38, w: 0.15, h: 0.03, type: "purple_echo", note: "G" },
+        { x: 0.62, y: 0.50, w: 0.15, h: 0.03, type: "horizontal", note: "A" },
+        { x: 0.78, y: 0.64, w: 0.15, h: 0.03, type: "cyan_note", note: "B" },
       ],
       mechanisms: [
         { x: 0.15, y: 0.58, target: "C", octave: 4 },
@@ -814,6 +814,13 @@
         player.y = py - footOffset;
         player.vy = 0;
         player.onGround = true;
+        if (!player.wasOnGround && plat.note) {
+          soundEngine.playMarimba(plat.note, 5, 0.2);
+          emitBurst(player.x, py, "#8ce0d6");
+          if (plat.type === "purple_echo") {
+            setTimeout(() => soundEngine.playMarimba(plat.note, 6, 0.14), 220);
+          }
+        }
         if (plat.type === "falling" && plat.fallTimer === 0) {
           plat.fallTimer = 0.65;
         }

@@ -374,6 +374,10 @@
     validated: false,
     pulseTimer: 0,
   };
+  const fourthPortalState = {
+    started: false,
+    progress: 0,
+  };
   const thirdPortalState = {
     started: false,
     progress: 0,
@@ -2923,6 +2927,57 @@
     context.restore();
   }
 
+  function updateFourthPortalActivation(deltaTime) {
+    if (currentLevel < 2) return;
+    const noActiveDampening = !planisphereDiscs.some((d) => d.dampenedTimer > 0.05);
+    const allConditionsMet =
+      sequencesCompleted &&
+      multiDiscSyncState.validated &&
+      noActiveDampening &&
+      beamPhysics.crystalStabilized;
+
+    if (!fourthPortalState.started && allConditionsMet) {
+      fourthPortalState.started = true;
+      fourthPortalState.progress = 0;
+      soundEngine.playSequenceSuccess(3);
+    }
+    if (fourthPortalState.started && fourthPortalState.progress < 1) {
+      fourthPortalState.progress = Math.min(1, fourthPortalState.progress + deltaTime * 0.38);
+    }
+  }
+
+  function drawFourthPortalActivation(context) {
+    if (!fourthPortalState.started || fourthPortalState.progress <= 0) return;
+    const geometry = getDiscGeometry();
+    const p = fourthPortalState.progress;
+    const r = geometry.outerRadius * (0.45 + p * 0.9);
+
+    context.save();
+    const grad = context.createRadialGradient(
+      geometry.centerX,
+      geometry.centerY,
+      r * 0.08,
+      geometry.centerX,
+      geometry.centerY,
+      r,
+    );
+    grad.addColorStop(0, `rgba(255, 248, 224, ${0.55 * p})`);
+    grad.addColorStop(0.45, `rgba(158, 255, 216, ${0.32 * p})`);
+    grad.addColorStop(0.75, `rgba(200, 180, 255, ${0.22 * p})`);
+    grad.addColorStop(1, "rgba(158, 255, 216, 0)");
+    context.fillStyle = grad;
+    context.beginPath();
+    context.arc(geometry.centerX, geometry.centerY, r, 0, Math.PI * 2);
+    context.fill();
+
+    context.strokeStyle = `rgba(255, 232, 168, ${0.65 * p})`;
+    context.lineWidth = 2.4;
+    context.beginPath();
+    context.arc(geometry.centerX, geometry.centerY, r * 0.62, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
   function updateThirdPortalActivation(deltaTime) {
     if (currentLevel < 2) return;
     const allConstellationsRevealed = shatteredConstellationSections.every((s) => s.revealed);
@@ -5232,6 +5287,7 @@
     updateIrregularMultiHazards(deltaTime, performance.now() / 1000);
     updateMultiDiscSyncEngine(deltaTime);
     updateThirdPortalActivation(deltaTime);
+    updateFourthPortalActivation(deltaTime);
 
     for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {
       activeNetworkLinks[i].timer -= deltaTime;
@@ -5697,6 +5753,7 @@
       drawTiltingBalanceBeam(context, motionEnabled ? timestamp : 0);
       drawSecondPortalActivation(context);
       drawThirdPortalActivation(context);
+      drawFourthPortalActivation(context);
     } else {
       drawPortalActivation(context);
     }

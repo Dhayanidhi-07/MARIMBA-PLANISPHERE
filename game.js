@@ -330,6 +330,18 @@
   };
   let gravityMode = "NORMAL"; // NORMAL | LOW | REVERSE
   let gravityCrystals = [];
+  const melodiaBoss = {
+    active: false,
+    x: 0.50,
+    y: 0.22,
+    health: 100,
+    defeated: false,
+    coreExposed: false,
+    counterSeq: ["C", "E", "G", "B", "D", "F", "A"],
+    counterStep: 0,
+    attackTimer: 2.5,
+    projectiles: [],
+  };
   const giantMarimba = {
     active: false,
     layer: 0, // 0: Melody, 1: Harmony, 2: Grand Symphony, 3: Complete
@@ -563,6 +575,14 @@
     giantMarimba.layer = 0;
     giantMarimba.step = 0;
     giantMarimba.barFlashes = [0, 0, 0, 0, 0, 0, 0];
+
+    melodiaBoss.active = currentLevelIdx === 3;
+    melodiaBoss.health = 100;
+    melodiaBoss.defeated = false;
+    melodiaBoss.coreExposed = false;
+    melodiaBoss.counterStep = 0;
+    melodiaBoss.attackTimer = 2.5;
+    melodiaBoss.projectiles = [];
     celestialCore.stations = currentLevelIdx === 2
       ? [
           { id: "solar", name: "Solar Station", x: 0.22, y: 0.72, color: "#f5cf73", progress: 0, restored: false },
@@ -741,6 +761,14 @@
     giantMarimba.layer = 0;
     giantMarimba.step = 0;
     giantMarimba.barFlashes = [0, 0, 0, 0, 0, 0, 0];
+
+    melodiaBoss.active = currentLevelIdx === 3;
+    melodiaBoss.health = 100;
+    melodiaBoss.defeated = false;
+    melodiaBoss.coreExposed = false;
+    melodiaBoss.counterStep = 0;
+    melodiaBoss.attackTimer = 2.5;
+    melodiaBoss.projectiles = [];
             score += 400;
             soundEngine.playPortalChime();
           }
@@ -1146,6 +1174,14 @@
     giantMarimba.layer = 0;
     giantMarimba.step = 0;
     giantMarimba.barFlashes = [0, 0, 0, 0, 0, 0, 0];
+
+    melodiaBoss.active = currentLevelIdx === 3;
+    melodiaBoss.health = 100;
+    melodiaBoss.defeated = false;
+    melodiaBoss.coreExposed = false;
+    melodiaBoss.counterStep = 0;
+    melodiaBoss.attackTimer = 2.5;
+    melodiaBoss.projectiles = [];
             showToast("↺ Guardian Sanctuary Reset — Try Again!");
           }
           continue;
@@ -1178,15 +1214,57 @@
       }
     }
 
+    // Melodia Boss AI & Sonic Note Projectiles (Level 4)
+    if (melodiaBoss.active && !melodiaBoss.defeated) {
+      melodiaBoss.attackTimer -= dt;
+      if (melodiaBoss.attackTimer <= 0) {
+        melodiaBoss.attackTimer = melodiaBoss.health > 50 ? 2.5 : 1.8;
+        const dx = player.x - melodiaBoss.x;
+        const dy = player.y - melodiaBoss.y;
+        const len = Math.max(0.01, Math.hypot(dx, dy));
+        melodiaBoss.projectiles.push({
+          x: melodiaBoss.x,
+          y: melodiaBoss.y,
+          vx: (dx / len) * 0.26,
+          vy: (dy / len) * 0.26,
+        });
+      }
+      for (let i = melodiaBoss.projectiles.length - 1; i >= 0; i -= 1) {
+        const pr = melodiaBoss.projectiles[i];
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        if (Math.hypot(player.x - pr.x, player.y - pr.y) < 0.04 && player.invulnTimer <= 0) {
+          player.invulnTimer = 1.0;
+          player.hp = Math.max(0, player.hp - 1);
+          soundEngine.playDampenBuzz();
+          showToast(`⚠ Sonic Note Hit! HP: ${player.hp}/3`);
+          melodiaBoss.projectiles.splice(i, 1);
+          if (player.hp <= 0) {
+            player.hp = 3;
+            player.x = activeCheckpoint.x;
+            player.y = activeCheckpoint.y;
+            melodiaBoss.health = 100;
+            melodiaBoss.projectiles = [];
+            showToast("↺ Hall of Eternal Music Reset — Try Again!");
+          }
+          continue;
+        }
+        if (pr.x < 0 || pr.x > 1 || pr.y < 0 || pr.y > 1) {
+          melodiaBoss.projectiles.splice(i, 1);
+        }
+      }
+    }
+
     // 5. Portal Unlock & Level Completion
     const allSolved = mechanisms.every((m) => PITCHES[m.pitchIdx] === m.target);
-    const crystalThreshold = currentLevelIdx >= 1 ? 60 : 45;
+    const crystalThreshold = currentLevelIdx >= 3 ? 70 : currentLevelIdx >= 1 ? 60 : 45;
     const crystalOk = crystalBeam.stability >= crystalThreshold;
     const level2GatesOk =
       currentLevelIdx === 0 ||
       (currentLevelIdx === 1 && sequenceState.completed && silentConductor.defeated) ||
       (currentLevelIdx === 2 && ancientTelescope.solved && celestialCore.restored && astraeusBoss.defeated) ||
-      currentLevelIdx >= 3;
+      (currentLevelIdx === 3 && rhythmEngine.melodyDone && giantMarimba.layer >= 3 && melodiaBoss.defeated) ||
+      currentLevelIdx >= 4;
     if (!portalUnlocked && allSolved && crystalOk && level2GatesOk) {
       portalUnlocked = true;
       soundEngine.playPortalChime();
@@ -1548,6 +1626,45 @@
         ctx.font = "bold 10px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(`THE SILENT CONDUCTOR · ${silentConductor.phase}`, viewW * 0.5, barY + 22);
+      }
+    }
+
+    // Melodia – The Eternal Conductor (Level 4)
+    if (melodiaBoss.active) {
+      const mxB = melodiaBoss.x * viewW;
+      const myB = melodiaBoss.y * viewH;
+      ctx.save();
+      ctx.strokeStyle = melodiaBoss.defeated ? "#9effd8" : "#f5cf73";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(mxB, myB, 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = melodiaBoss.defeated ? "#9effd8" : melodiaBoss.coreExposed ? "#f5cf73" : "#c8b4ff";
+      ctx.beginPath();
+      ctx.arc(mxB, myB, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      melodiaBoss.projectiles.forEach((pr) => {
+        ctx.fillStyle = "#f5cf73";
+        ctx.beginPath();
+        ctx.arc(pr.x * viewW, pr.y * viewH, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (!melodiaBoss.defeated) {
+        const barW = 200;
+        const barX = viewW * 0.5 - barW * 0.5;
+        ctx.fillStyle = "rgba(10, 17, 38, 0.82)";
+        ctx.fillRect(barX, 58, barW, 10);
+        ctx.fillStyle = "#f5cf73";
+        ctx.fillRect(barX, 58, barW * (melodiaBoss.health / 100), 10);
+        ctx.strokeStyle = "#c8b4ff";
+        ctx.strokeRect(barX, 58, barW, 10);
+        ctx.fillStyle = "#edf3ff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`MELODIA · HP ${melodiaBoss.health}% · PLAYER ${"♥".repeat(player.hp)}`, viewW * 0.5, 80);
       }
     }
 
@@ -1959,6 +2076,32 @@
           }
         } else {
           giantMarimba.step = 0;
+        }
+        // Melodia 7-Note Counterattack (C -> E -> G -> B -> D -> F -> A)
+        if (melodiaBoss.active && !melodiaBoss.defeated) {
+          if (pitch === melodiaBoss.counterSeq[melodiaBoss.counterStep]) {
+            melodiaBoss.counterStep += 1;
+            if (melodiaBoss.counterStep >= melodiaBoss.counterSeq.length) {
+              melodiaBoss.coreExposed = true;
+              melodiaBoss.counterStep = 0;
+              melodiaBoss.health = Math.max(0, melodiaBoss.health - 34);
+              score += 250;
+              emitBurst(melodiaBoss.x, melodiaBoss.y, "#f5cf73");
+              showToast(
+                melodiaBoss.health <= 0
+                  ? "✦ THE ETERNAL CONDUCTOR HAS BEEN DEFEATED (+700)!"
+                  : "✦ THE ETERNAL CONDUCTOR IS VULNERABLE! (-34% HP)",
+              );
+              if (melodiaBoss.health <= 0) {
+                melodiaBoss.defeated = true;
+                melodiaBoss.projectiles = [];
+                score += 450;
+                soundEngine.playPortalChime();
+              }
+            }
+          } else {
+            melodiaBoss.counterStep = 0;
+          }
         }
       }
     }

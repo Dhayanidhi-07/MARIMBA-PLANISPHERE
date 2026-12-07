@@ -406,6 +406,51 @@
     validated: false,
     pulseTimer: 0,
   };
+  const STORAGE_KEY = "marimba_planisphere_progress";
+  const victorySequenceState = {
+    active: false,
+    progress: 0,
+    waveRadius: 0,
+    finalScore: 0,
+    savedProgress: loadSavedProgress(),
+  };
+
+  function loadSavedProgress() {
+    try {
+      const raw = window.localStorage && window.localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : { highScore: 0, completedLevels: 0, bestStreak: 0 };
+    } catch {
+      return { highScore: 0, completedLevels: 0, bestStreak: 0 };
+    }
+  }
+
+  function saveGameProgress(score) {
+    try {
+      const prev = victorySequenceState.savedProgress;
+      const next = {
+        highScore: Math.max(prev.highScore || 0, score),
+        completedLevels: Math.max(prev.completedLevels || 0, currentLevel + 1),
+        bestStreak: Math.max(prev.bestStreak || 0, precisionWindow.streak || 0),
+        lastPlayed: new Date().toISOString(),
+      };
+      victorySequenceState.savedProgress = next;
+      if (window.localStorage) {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      }
+    } catch {
+      // Ignore storage quota or sandboxed storage errors
+    }
+  }
+
+  function computeFinalScore() {
+    const syncScore = multiDiscSyncState.syncedCount * 250;
+    const constellationScore =
+      shatteredConstellationSections.filter((s) => s.revealed).length * 400;
+    const precisionScore = precisionWindow.streak * 120;
+    const crystalBonus = beamPhysics.crystalStabilized ? 600 : 0;
+    return syncScore + constellationScore + precisionScore + crystalBonus;
+  }
+
   const grandSkyPortalState = {
     active: false,
     progress: 0,
@@ -2993,6 +3038,54 @@
     context.restore();
   }
 
+  function updateVictorySequence(deltaTime) {
+    if (!victorySequenceState.active && grandSkyPortalState.active && grandSkyPortalState.progress >= 0.85) {
+      victorySequenceState.active = true;
+      victorySequenceState.progress = 0;
+      victorySequenceState.waveRadius = 0;
+      victorySequenceState.finalScore = computeFinalScore();
+      saveGameProgress(victorySequenceState.finalScore);
+      soundEngine.playSequenceSuccess(6);
+    }
+    if (victorySequenceState.active) {
+      victorySequenceState.progress = Math.min(1, victorySequenceState.progress + deltaTime * 0.35);
+      victorySequenceState.waveRadius = (victorySequenceState.waveRadius + deltaTime * 0.48) % 1.4;
+    }
+  }
+
+  function drawVictorySequence(context, seconds) {
+    if (!victorySequenceState.active) return;
+    const geometry = getDiscGeometry();
+    const p = victorySequenceState.progress;
+    const minDim = Math.min(viewWidth, viewHeight);
+
+    context.save();
+    // 1. Celestial Energy Wave released by the crystal
+    const waveR = minDim * (0.12 + victorySequenceState.waveRadius * 0.65);
+    const waveAlpha = Math.max(0, 1 - victorySequenceState.waveRadius / 1.4) * 0.55 * p;
+    context.strokeStyle = `rgba(158, 255, 216, ${waveAlpha})`;
+    context.lineWidth = 3.2;
+    context.beginPath();
+    context.arc(geometry.centerX, geometry.centerY, waveR, 0, Math.PI * 2);
+    context.stroke();
+
+    // 2. Legendary Constellation illuminating the sky
+    context.strokeStyle = `rgba(255, 232, 168, ${0.42 * p * (0.8 + Math.sin(seconds * 2) * 0.2)})`;
+    context.lineWidth = 1.6;
+    context.beginPath();
+    shatteredConstellationSections.forEach((sec, idx) => {
+      const s = sec.stars[0];
+      if (!s) return;
+      const sx = geometry.centerX + Math.cos(s.angle) * geometry.outerRadius * s.dist;
+      const sy = geometry.centerY + Math.sin(s.angle) * geometry.outerRadius * s.dist * geometry.perspective;
+      if (idx === 0) context.moveTo(sx, sy);
+      else context.lineTo(sx, sy);
+    });
+    context.closePath();
+    context.stroke();
+    context.restore();
+  }
+
   function updateGrandSkyPortal(deltaTime) {
     if (currentLevel < 2) return;
     if (
@@ -5450,6 +5543,7 @@
     updateFourthPortalActivation(deltaTime);
     updateUltimatePuzzle(deltaTime);
     updateGrandSkyPortal(deltaTime);
+    updateVictorySequence(deltaTime);
 
     for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {
       activeNetworkLinks[i].timer -= deltaTime;
@@ -5967,6 +6061,7 @@
       drawThirdPortalActivation(context);
       drawFourthPortalActivation(context);
       drawGrandSkyPortal(context);
+      drawVictorySequence(context, motionEnabled ? timestamp / 1000 : 0);
     } else {
       drawPortalActivation(context);
     }

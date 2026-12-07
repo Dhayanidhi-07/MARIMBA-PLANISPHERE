@@ -330,6 +330,16 @@
   };
   let gravityMode = "NORMAL"; // NORMAL | LOW | REVERSE
   let gravityCrystals = [];
+  const rhythmEngine = {
+    bpm: 100,
+    lastBeatMs: 0,
+    beatIndex: 0,
+    lastGrade: "",
+    flashTimer: 0,
+    melody: ["C", "E", "G", "A", "C"],
+    melodyStep: 0,
+    melodyDone: false,
+  };
   const astraeusBoss = {
     active: false,
     x: 0.50,
@@ -530,6 +540,13 @@
     astraeusBoss.counterStep = 0;
     astraeusBoss.attackTimer = 2.4;
     astraeusBoss.projectiles = [];
+
+    rhythmEngine.lastBeatMs = performance.now();
+    rhythmEngine.beatIndex = 0;
+    rhythmEngine.lastGrade = "";
+    rhythmEngine.flashTimer = 0;
+    rhythmEngine.melodyStep = 0;
+    rhythmEngine.melodyDone = false;
     celestialCore.stations = currentLevelIdx === 2
       ? [
           { id: "solar", name: "Solar Station", x: 0.22, y: 0.72, color: "#f5cf73", progress: 0, restored: false },
@@ -696,12 +713,43 @@
           if (astraeusBoss.health <= 0) {
             astraeusBoss.defeated = true;
             astraeusBoss.projectiles = [];
+
+    rhythmEngine.lastBeatMs = performance.now();
+    rhythmEngine.beatIndex = 0;
+    rhythmEngine.lastGrade = "";
+    rhythmEngine.flashTimer = 0;
+    rhythmEngine.melodyStep = 0;
+    rhythmEngine.melodyDone = false;
             score += 400;
             soundEngine.playPortalChime();
           }
         }
       } else {
         astraeusBoss.counterStep = 0;
+      }
+    }
+
+    // Rhythm Engine Beat Timing & Forgotten Melody (Level 4)
+    if (currentLevelIdx === 3) {
+      const beatMs = 60000 / rhythmEngine.bpm;
+      const nowMs = performance.now();
+      const sinceBeat = (nowMs - rhythmEngine.lastBeatMs) % beatMs;
+      const errMs = Math.min(sinceBeat, beatMs - sinceBeat);
+      rhythmEngine.lastGrade = errMs <= 100 ? "PERFECT" : errMs <= 220 ? "GOOD" : "MISS";
+      rhythmEngine.flashTimer = 0.45;
+      if (!rhythmEngine.melodyDone) {
+        if (pitch === rhythmEngine.melody[rhythmEngine.melodyStep]) {
+          rhythmEngine.melodyStep += 1;
+          if (rhythmEngine.melodyStep >= rhythmEngine.melody.length) {
+            rhythmEngine.melodyDone = true;
+            score += 300;
+            soundEngine.playPortalChime();
+            hudObjectiveText.textContent = "DISCOVER THE HIDDEN SYMPHONY CHAMBER.";
+            showToast("✦ THE FORGOTTEN MELODY COMPLETE (+300)!");
+          }
+        } else {
+          rhythmEngine.melodyStep = 0;
+        }
       }
     }
   }
@@ -1065,6 +1113,13 @@
             player.y = activeCheckpoint.y;
             astraeusBoss.health = 100;
             astraeusBoss.projectiles = [];
+
+    rhythmEngine.lastBeatMs = performance.now();
+    rhythmEngine.beatIndex = 0;
+    rhythmEngine.lastGrade = "";
+    rhythmEngine.flashTimer = 0;
+    rhythmEngine.melodyStep = 0;
+    rhythmEngine.melodyDone = false;
             showToast("↺ Guardian Sanctuary Reset — Try Again!");
           }
           continue;
@@ -1072,6 +1127,19 @@
         if (pr.x < 0 || pr.x > 1 || pr.y < 0 || pr.y > 1) {
           astraeusBoss.projectiles.splice(i, 1);
         }
+      }
+    }
+
+    // Central Rhythm Engine Beat Scheduler (Level 4)
+    if (currentLevelIdx === 3) {
+      const beatMs = 60000 / rhythmEngine.bpm;
+      const nowMs = performance.now();
+      if (nowMs - rhythmEngine.lastBeatMs >= beatMs) {
+        rhythmEngine.lastBeatMs += beatMs;
+        rhythmEngine.beatIndex += 1;
+      }
+      if (rhythmEngine.flashTimer > 0) {
+        rhythmEngine.flashTimer = Math.max(0, rhythmEngine.flashTimer - dt);
       }
     }
 
@@ -1446,6 +1514,36 @@
         ctx.textAlign = "center";
         ctx.fillText(`THE SILENT CONDUCTOR · ${silentConductor.phase}`, viewW * 0.5, barY + 22);
       }
+    }
+
+    // Compact Beat Indicator (Level 4)
+    if (currentLevelIdx === 3) {
+      const beatMs = 60000 / rhythmEngine.bpm;
+      const frac = ((performance.now() - rhythmEngine.lastBeatMs) % beatMs) / beatMs;
+      const bxR = viewW * 0.5;
+      const byR = 28;
+      ctx.save();
+      ctx.strokeStyle =
+        rhythmEngine.flashTimer > 0
+          ? rhythmEngine.lastGrade === "PERFECT"
+            ? "#f5cf73"
+            : rhythmEngine.lastGrade === "GOOD"
+              ? "#8ce0d6"
+              : "#ff6b81"
+          : "rgba(164, 224, 255, 0.5)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(bxR, byR, 14 + (1 - frac) * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#edf3ff";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        `${rhythmEngine.bpm} BPM · ${rhythmEngine.lastGrade || "BEAT"} (${rhythmEngine.melodyStep}/5)`,
+        bxR,
+        byR + 28,
+      );
+      ctx.restore();
     }
 
     // Astraeus – The Celestial Guardian (Level 3)

@@ -330,6 +330,12 @@
   };
   let gravityMode = "NORMAL"; // NORMAL | LOW | REVERSE
   let gravityCrystals = [];
+  const planetaryGuardians = {
+    active: false,
+    cosmicEnergy: 0,
+    awakened: false,
+    chambers: [],
+  };
   const melodiaBoss = {
     active: false,
     x: 0.50,
@@ -583,6 +589,17 @@
     melodiaBoss.counterStep = 0;
     melodiaBoss.attackTimer = 2.5;
     melodiaBoss.projectiles = [];
+
+    planetaryGuardians.active = currentLevelIdx === 4;
+    planetaryGuardians.cosmicEnergy = 0;
+    planetaryGuardians.awakened = false;
+    planetaryGuardians.chambers = currentLevelIdx === 4
+      ? [
+          { id: "solar", name: "Solar Guardian", x: 0.22, y: 0.68, color: "#f5cf73", progress: 0, solved: false },
+          { id: "lunar", name: "Lunar Guardian", x: 0.50, y: 0.54, color: "#8ce0d6", progress: 0, solved: false },
+          { id: "astral", name: "Astral Guardian", x: 0.78, y: 0.68, color: "#c8b4ff", progress: 0, solved: false },
+        ]
+      : [];
     celestialCore.stations = currentLevelIdx === 2
       ? [
           { id: "solar", name: "Solar Station", x: 0.22, y: 0.72, color: "#f5cf73", progress: 0, restored: false },
@@ -769,6 +786,17 @@
     melodiaBoss.counterStep = 0;
     melodiaBoss.attackTimer = 2.5;
     melodiaBoss.projectiles = [];
+
+    planetaryGuardians.active = currentLevelIdx === 4;
+    planetaryGuardians.cosmicEnergy = 0;
+    planetaryGuardians.awakened = false;
+    planetaryGuardians.chambers = currentLevelIdx === 4
+      ? [
+          { id: "solar", name: "Solar Guardian", x: 0.22, y: 0.68, color: "#f5cf73", progress: 0, solved: false },
+          { id: "lunar", name: "Lunar Guardian", x: 0.50, y: 0.54, color: "#8ce0d6", progress: 0, solved: false },
+          { id: "astral", name: "Astral Guardian", x: 0.78, y: 0.68, color: "#c8b4ff", progress: 0, solved: false },
+        ]
+      : [];
             score += 400;
             soundEngine.playPortalChime();
           }
@@ -1182,6 +1210,17 @@
     melodiaBoss.counterStep = 0;
     melodiaBoss.attackTimer = 2.5;
     melodiaBoss.projectiles = [];
+
+    planetaryGuardians.active = currentLevelIdx === 4;
+    planetaryGuardians.cosmicEnergy = 0;
+    planetaryGuardians.awakened = false;
+    planetaryGuardians.chambers = currentLevelIdx === 4
+      ? [
+          { id: "solar", name: "Solar Guardian", x: 0.22, y: 0.68, color: "#f5cf73", progress: 0, solved: false },
+          { id: "lunar", name: "Lunar Guardian", x: 0.50, y: 0.54, color: "#8ce0d6", progress: 0, solved: false },
+          { id: "astral", name: "Astral Guardian", x: 0.78, y: 0.68, color: "#c8b4ff", progress: 0, solved: false },
+        ]
+      : [];
             showToast("↺ Guardian Sanctuary Reset — Try Again!");
           }
           continue;
@@ -1245,6 +1284,17 @@
             player.y = activeCheckpoint.y;
             melodiaBoss.health = 100;
             melodiaBoss.projectiles = [];
+
+    planetaryGuardians.active = currentLevelIdx === 4;
+    planetaryGuardians.cosmicEnergy = 0;
+    planetaryGuardians.awakened = false;
+    planetaryGuardians.chambers = currentLevelIdx === 4
+      ? [
+          { id: "solar", name: "Solar Guardian", x: 0.22, y: 0.68, color: "#f5cf73", progress: 0, solved: false },
+          { id: "lunar", name: "Lunar Guardian", x: 0.50, y: 0.54, color: "#8ce0d6", progress: 0, solved: false },
+          { id: "astral", name: "Astral Guardian", x: 0.78, y: 0.68, color: "#c8b4ff", progress: 0, solved: false },
+        ]
+      : [];
             showToast("↺ Hall of Eternal Music Reset — Try Again!");
           }
           continue;
@@ -1627,6 +1677,37 @@
         ctx.textAlign = "center";
         ctx.fillText(`THE SILENT CONDUCTOR · ${silentConductor.phase}`, viewW * 0.5, barY + 22);
       }
+    }
+
+    // Three Planetary Guardians (Level 5)
+    if (planetaryGuardians.active) {
+      planetaryGuardians.chambers.forEach((ch) => {
+        const cxG = ch.x * viewW;
+        const cyG = ch.y * viewH;
+        ctx.save();
+        if (ch.solved) {
+          ctx.strokeStyle = ch.color;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(cxG, cyG);
+          ctx.lineTo(viewW * 0.5, viewH * 0.24);
+          ctx.stroke();
+        }
+        ctx.fillStyle = ch.solved ? ch.color : "rgba(20, 28, 52, 0.85)";
+        ctx.strokeStyle = ch.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cxG, cyG, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (!ch.solved && Math.hypot(player.x - ch.x, player.y - ch.y) < 0.08) {
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`PRESS E · ${ch.name.toUpperCase()} (${ch.progress}/3)`, cxG, cyG + 26);
+        }
+        ctx.restore();
+      });
     }
 
     // Melodia – The Eternal Conductor (Level 4)
@@ -2095,6 +2176,17 @@
               if (melodiaBoss.health <= 0) {
                 melodiaBoss.defeated = true;
                 melodiaBoss.projectiles = [];
+
+    planetaryGuardians.active = currentLevelIdx === 4;
+    planetaryGuardians.cosmicEnergy = 0;
+    planetaryGuardians.awakened = false;
+    planetaryGuardians.chambers = currentLevelIdx === 4
+      ? [
+          { id: "solar", name: "Solar Guardian", x: 0.22, y: 0.68, color: "#f5cf73", progress: 0, solved: false },
+          { id: "lunar", name: "Lunar Guardian", x: 0.50, y: 0.54, color: "#8ce0d6", progress: 0, solved: false },
+          { id: "astral", name: "Astral Guardian", x: 0.78, y: 0.68, color: "#c8b4ff", progress: 0, solved: false },
+        ]
+      : [];
                 score += 450;
                 soundEngine.playPortalChime();
               }
@@ -2116,6 +2208,28 @@
       ancientTelescope.selectedRing = (ancientTelescope.selectedRing + 1) % 3;
     }
     if (e.code === "KeyE" && gameMode === "playing") {
+      const nearChamber = planetaryGuardians.chambers.find(
+        (ch) => !ch.solved && Math.hypot(player.x - ch.x, player.y - ch.y) < 0.08,
+      );
+      if (nearChamber) {
+        nearChamber.progress += 1;
+        soundEngine.playMarimba("G", 5, 0.25);
+        emitBurst(nearChamber.x, nearChamber.y, nearChamber.color);
+        if (nearChamber.progress >= 3) {
+          nearChamber.solved = true;
+          const solvedCount = planetaryGuardians.chambers.filter((c) => c.solved).length;
+          planetaryGuardians.cosmicEnergy = solvedCount === 3 ? 100 : solvedCount * 33;
+          score += 150;
+          showToast(`✦ ${nearChamber.name} Activated! Cosmic Energy: ${planetaryGuardians.cosmicEnergy}%`);
+          if (solvedCount === 3) {
+            planetaryGuardians.awakened = true;
+            soundEngine.playPortalChime();
+            hudObjectiveText.textContent = "ENTER THE FINAL ARENA.";
+            showToast("✦ THE THREE GUARDIANS HAVE AWAKENED (+450)!");
+          }
+        }
+        return;
+      }
       const nearStation = celestialCore.stations.find(
         (st) => !st.restored && Math.hypot(player.x - st.x, player.y - st.y) < 0.08,
       );

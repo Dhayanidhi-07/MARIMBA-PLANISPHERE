@@ -19,9 +19,90 @@
   const starField = [];
   const particleField = [];
   const planisphereDiscs = [
-    { radius: 0.9, speed: -0.075, velocity: 0, color: "#b8863f", bright: "#f5cf73", pitchColor: "#ffd66c", pitch: "C", requiredPitch: "C", glyphs: 12, rotation: 0 },
-    { radius: 0.68, speed: 0.105, velocity: 0, color: "#547b7d", bright: "#8ce0d6", pitchColor: "#a8fff0", pitch: "C", requiredPitch: "E", glyphs: 10, rotation: 1.4 },
-    { radius: 0.46, speed: -0.14, velocity: 0, color: "#91663b", bright: "#e5b35e", pitchColor: "#ffe4a0", pitch: "C", requiredPitch: "G", glyphs: 8, rotation: 2.8 },
+    {
+      id: "outer",
+      name: "Outer",
+      roman: "I",
+      radius: 0.96,
+      speed: -0.065,
+      velocity: 0,
+      targetRotation: null,
+      holdDirection: 0,
+      pulseTimer: 0,
+      alignFlashTimer: 0,
+      mechanicalPhase: 0,
+      gearRatio: -2.4,
+      color: "#b8863f",
+      bright: "#f5cf73",
+      pitchColor: "#ffd66c",
+      pitch: "C",
+      requiredPitch: "C",
+      glyphs: 12,
+      rotation: 0.25,
+    },
+    {
+      id: "orbit",
+      name: "Orbit",
+      roman: "II",
+      radius: 0.76,
+      speed: 0.095,
+      velocity: 0,
+      targetRotation: null,
+      holdDirection: 0,
+      pulseTimer: 0,
+      alignFlashTimer: 0,
+      mechanicalPhase: 0,
+      gearRatio: 3.1,
+      color: "#547b7d",
+      bright: "#8ce0d6",
+      pitchColor: "#a8fff0",
+      pitch: "C",
+      requiredPitch: "E",
+      glyphs: 10,
+      rotation: 1.4,
+    },
+    {
+      id: "inner",
+      name: "Inner",
+      roman: "III",
+      radius: 0.56,
+      speed: -0.125,
+      velocity: 0,
+      targetRotation: null,
+      holdDirection: 0,
+      pulseTimer: 0,
+      alignFlashTimer: 0,
+      mechanicalPhase: 0,
+      gearRatio: -3.8,
+      color: "#91663b",
+      bright: "#e5b35e",
+      pitchColor: "#ffe4a0",
+      pitch: "C",
+      requiredPitch: "G",
+      glyphs: 8,
+      rotation: 2.8,
+    },
+    {
+      id: "core",
+      name: "Core",
+      roman: "IV",
+      radius: 0.36,
+      speed: 0.16,
+      velocity: 0,
+      targetRotation: null,
+      holdDirection: 0,
+      pulseTimer: 0,
+      alignFlashTimer: 0,
+      mechanicalPhase: 0,
+      gearRatio: 4.6,
+      color: "#6a588a",
+      bright: "#c8b4ff",
+      pitchColor: "#eadcff",
+      pitch: "C",
+      requiredPitch: "B",
+      glyphs: 6,
+      rotation: 4.2,
+    },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
   const overlayScreens = Array.from(document.querySelectorAll(".overlay-screen"));
@@ -35,8 +116,15 @@
   const stabilityFill = document.getElementById("stability-fill");
   const pauseButton = document.getElementById("pause-button");
   const motionToggle = document.getElementById("motion-toggle");
+  const pitchCaption = document.getElementById("pitch-caption");
   const pitchButtons = Array.from(document.querySelectorAll("[data-pitch]"));
   const constellationSteps = Array.from(document.querySelectorAll("[data-constellation-step]"));
+  const discCards = Array.from(document.querySelectorAll("[data-disc-card]"));
+  const discSelectButtons = Array.from(document.querySelectorAll("[data-select-disc]"));
+  const discRotateButtons = Array.from(document.querySelectorAll("[data-rotate-disc]"));
+  const discPitchBadges = Array.from(document.querySelectorAll("[data-disc-pitch]"));
+  const discAngleOutputs = Array.from(document.querySelectorAll("[data-disc-angle]"));
+  const discTuneCues = Array.from(document.querySelectorAll("[data-disc-cue]"));
   const alignmentCountOutput = document.getElementById("alignment-count");
   const puzzleMessage = document.getElementById("puzzle-message");
   const transitionCurtain = document.getElementById("scene-transition");
@@ -47,6 +135,8 @@
   ];
   const pitchNames = ["C", "D", "E", "F", "G", "A", "B"];
   const indicatorGlowSprites = [];
+  const feedbackEffects = [];
+  const holdButtonTimers = new Map();
   const particleGlow = document.createElement("canvas");
   const particleGlowContext = particleGlow.getContext("2d");
   let previousTime = 0;
@@ -55,16 +145,18 @@
   let viewHeight = 0;
   let activeDiscIndex = -1;
   let hoveredDiscIndex = -1;
-  let selectedDiscIndex = -1;
+  let selectedDiscIndex = 0;
   let activePointerId = null;
   let lastPointerAngle = 0;
   let lastPointerTime = 0;
+  let lastWheelTime = 0;
   let gameMode = "menu";
   let currentLevel = 0;
   let activePitch = "C";
   let motionEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let crystalStability = -1;
-  let alignedDiscs = [false, false, false];
+  let alignedDiscs = [false, false, false, false];
+  let previousAlignedDiscs = [false, false, false, false];
   let portalActivationStarted = false;
   let portalActivationTimer = 0;
   let portalActivated = false;
@@ -521,12 +613,42 @@
       context.stroke();
     }
     context.restore();
+  }
 
+  function drawAmphitheaterGears(context) {
     const gearRadius = Math.max(14, Math.min(viewWidth, viewHeight) * 0.075);
-    drawGear(context, viewWidth * 0.085, viewHeight * 0.49, gearRadius, 12, -0.08);
-    drawGear(context, viewWidth * 0.915, viewHeight * 0.49, gearRadius, 12, 0.08);
-    drawGear(context, viewWidth * 0.17, viewHeight * 0.61, gearRadius * 0.47, 10, 0.18);
-    drawGear(context, viewWidth * 0.83, viewHeight * 0.61, gearRadius * 0.47, 10, -0.18);
+    drawGear(
+      context,
+      viewWidth * 0.085,
+      viewHeight * 0.49,
+      gearRadius,
+      12,
+      -0.08 + planisphereDiscs[0].rotation * planisphereDiscs[0].gearRatio,
+    );
+    drawGear(
+      context,
+      viewWidth * 0.915,
+      viewHeight * 0.49,
+      gearRadius,
+      12,
+      0.08 + planisphereDiscs[1].rotation * planisphereDiscs[1].gearRatio,
+    );
+    drawGear(
+      context,
+      viewWidth * 0.17,
+      viewHeight * 0.61,
+      gearRadius * 0.47,
+      10,
+      0.18 + planisphereDiscs[2].rotation * planisphereDiscs[2].gearRatio,
+    );
+    drawGear(
+      context,
+      viewWidth * 0.83,
+      viewHeight * 0.61,
+      gearRadius * 0.47,
+      10,
+      -0.18 + planisphereDiscs[3].rotation * planisphereDiscs[3].gearRatio,
+    );
   }
 
   function drawAmphitheaterBackground(context) {
@@ -925,6 +1047,7 @@
       ["255, 214, 108", "#ffd66c"],
       ["132, 255, 235", "#a8fff0"],
       ["255, 224, 160", "#ffe4a0"],
+      ["200, 180, 255", "#eadcff"],
     ];
 
     colors.forEach(([glowColor, coreColor]) => {
@@ -946,6 +1069,118 @@
     });
   }
 
+  function emitDiscRipple(discIndex, strength = 1) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return;
+    feedbackEffects.push({
+      type: "ripple",
+      discIndex,
+      color: disc.bright,
+      strength,
+      age: 0,
+      duration: 0.55,
+    });
+  }
+
+  function emitAlignBurst(discIndex) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc) return;
+    disc.alignFlashTimer = 1;
+    emitDiscRipple(discIndex, 1.35);
+    if (!motionEnabled) return;
+
+    const geometry = getDiscGeometry();
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const radius = geometry.outerRadius * disc.radius;
+    const ellipseHeight = radius * geometry.perspective;
+    const trackWidth = Math.max(3.5, shortSide * 0.0115);
+    const originX = geometry.centerX;
+    const originY = geometry.centerY - ellipseHeight - trackWidth * 0.6;
+
+    for (let i = 0; i < 10; i += 1) {
+      const angle = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const speed = shortSide * (0.08 + Math.random() * 0.12);
+      feedbackEffects.push({
+        type: "spark",
+        x: originX,
+        y: originY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed * 0.65 - shortSide * 0.02,
+        color: i % 2 === 0 ? "#baffec" : disc.bright,
+        size: Math.max(1.5, shortSide * 0.0045),
+        age: 0,
+        duration: 0.65 + Math.random() * 0.25,
+      });
+    }
+  }
+
+  function drawStageMechanicalTrain(context, geometry) {
+    const shortSide = Math.min(viewWidth, viewHeight);
+    const bezelRadius = geometry.outerRadius * 1.035;
+    const bezelHeight = bezelRadius * geometry.perspective;
+    const totalTravel = planisphereDiscs.reduce(
+      (sum, disc, index) => sum + disc.rotation * (index % 2 === 0 ? 1 : -1),
+      0,
+    );
+
+    context.save();
+    context.beginPath();
+    context.ellipse(geometry.centerX, geometry.centerY, bezelRadius, bezelHeight, 0, 0, Math.PI * 2);
+    context.strokeStyle = "rgba(229, 195, 126, 0.24)";
+    context.lineWidth = Math.max(1, shortSide * 0.003);
+    context.stroke();
+
+    for (let tooth = 0; tooth < 48; tooth += 1) {
+      const angle = totalTravel * 0.25 + (tooth / 48) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const rIn = bezelRadius - shortSide * 0.005;
+      const rOut = bezelRadius + (tooth % 4 === 0 ? shortSide * 0.01 : shortSide * 0.005);
+      context.beginPath();
+      context.moveTo(geometry.centerX + cos * rIn, geometry.centerY + sin * rIn * geometry.perspective);
+      context.lineTo(geometry.centerX + cos * rOut, geometry.centerY + sin * rOut * geometry.perspective);
+      context.strokeStyle = tooth % 4 === 0 ? "rgba(244, 211, 142, 0.45)" : "rgba(182, 160, 114, 0.22)";
+      context.lineWidth = tooth % 4 === 0 ? 1.2 : 0.7;
+      context.stroke();
+    }
+
+    const pinionRadius = Math.max(10, shortSide * 0.024);
+    const flankOffset = geometry.outerRadius * 1.085;
+    drawGear(
+      context,
+      geometry.centerX - flankOffset,
+      geometry.centerY + shortSide * 0.006,
+      pinionRadius,
+      10,
+      planisphereDiscs[0].rotation * -2.2,
+    );
+    drawGear(
+      context,
+      geometry.centerX + flankOffset,
+      geometry.centerY + shortSide * 0.006,
+      pinionRadius,
+      10,
+      planisphereDiscs[1].rotation * 2.5,
+    );
+    drawGear(
+      context,
+      geometry.centerX - flankOffset * 0.94,
+      geometry.centerY - shortSide * 0.015,
+      pinionRadius * 0.68,
+      8,
+      planisphereDiscs[2].rotation * 3.1,
+    );
+    drawGear(
+      context,
+      geometry.centerX + flankOffset * 0.94,
+      geometry.centerY - shortSide * 0.015,
+      pinionRadius * 0.68,
+      8,
+      planisphereDiscs[3].rotation * -3.6,
+    );
+    context.restore();
+  }
+
   function drawEngravedNote(context, x, y, size, angle, color) {
     context.save();
     context.translate(x, y);
@@ -965,19 +1200,132 @@
     context.restore();
   }
 
+  function drawPitchTag(context, x, y, label, color, accent, emphasized) {
+    context.save();
+    context.font = emphasized
+      ? '700 10px "Segoe UI", Arial, sans-serif'
+      : '600 8px "Segoe UI", Arial, sans-serif';
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+
+    if (emphasized) {
+      const boxW = 16;
+      const boxH = 14;
+      context.fillStyle = "rgba(8, 14, 28, 0.88)";
+      context.strokeStyle = accent;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.roundRect(x - boxW / 2, y - boxH / 2, boxW, boxH, 4);
+      context.fill();
+      context.stroke();
+    } else {
+      context.lineWidth = 2.5;
+      context.strokeStyle = "rgba(8, 13, 25, 0.85)";
+      context.strokeText(label, x, y);
+    }
+
+    context.fillStyle = color;
+    context.fillText(label, x, y + 0.5);
+    context.restore();
+  }
+
+  function drawFeedbackEffects(context, geometry) {
+    const shortSide = Math.min(viewWidth, viewHeight);
+    feedbackEffects.forEach((effect) => {
+      const progress = Math.min(1, effect.age / effect.duration);
+      const alpha = 1 - progress;
+
+      if (effect.type === "ripple") {
+        const disc = planisphereDiscs[effect.discIndex];
+        if (!disc) return;
+        const baseRadius = geometry.outerRadius * disc.radius;
+        const expand = shortSide * 0.032 * progress * effect.strength;
+        const rx = baseRadius + expand;
+        const ry = rx * geometry.perspective;
+        context.save();
+        context.globalAlpha = alpha * 0.72;
+        context.strokeStyle = effect.color;
+        context.lineWidth = Math.max(1, shortSide * 0.004 * (1 - progress * 0.5));
+        context.beginPath();
+        context.ellipse(geometry.centerX, geometry.centerY, rx, ry, 0, 0, Math.PI * 2);
+        context.stroke();
+        context.restore();
+      } else if (effect.type === "spark") {
+        context.save();
+        context.globalAlpha = alpha;
+        context.fillStyle = effect.color;
+        context.shadowColor = effect.color;
+        context.shadowBlur = effect.size * 3;
+        context.beginPath();
+        context.arc(effect.x, effect.y, effect.size * (1 - progress * 0.4), 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      }
+    });
+  }
+
   function drawPlanisphere(context, timestamp) {
     const geometry = getDiscGeometry();
     const shortSide = Math.min(viewWidth, viewHeight);
     const time = timestamp / 1000;
 
+    drawStageMechanicalTrain(context, geometry);
+
+    if (currentLevel === 0 && gameMode === "playing") {
+      const alignedCount = alignedDiscs.filter(Boolean).length;
+      if (alignedCount > 0) {
+        const outerMarkerY =
+          geometry.centerY -
+          geometry.outerRadius * planisphereDiscs[0].radius * geometry.perspective -
+          Math.max(3.5, shortSide * 0.0115) * 0.6;
+        context.save();
+        const beamGrad = context.createLinearGradient(0, outerMarkerY, 0, geometry.centerY);
+        beamGrad.addColorStop(0, "rgba(152, 255, 232, 0.08)");
+        beamGrad.addColorStop(0.5, `rgba(143, 255, 234, ${0.14 + alignedCount * 0.09})`);
+        beamGrad.addColorStop(1, `rgba(186, 255, 242, ${0.22 + alignedCount * 0.1})`);
+        context.strokeStyle = beamGrad;
+        context.lineWidth = Math.max(1.5, shortSide * (0.003 + alignedCount * 0.001));
+        context.beginPath();
+        context.moveTo(geometry.centerX, outerMarkerY);
+        context.lineTo(geometry.centerX, geometry.centerY);
+        context.stroke();
+        context.restore();
+      }
+    }
+
     planisphereDiscs.forEach((disc, discIndex) => {
       const radius = geometry.outerRadius * disc.radius;
       const ellipseHeight = radius * geometry.perspective;
-      const trackWidth = Math.max(4, shortSide * 0.014);
-      const highlighted =
-        discIndex === activeDiscIndex ||
-        discIndex === hoveredDiscIndex ||
-        discIndex === selectedDiscIndex;
+      const trackWidth = Math.max(3.5, shortSide * 0.0115);
+      const isSelected = discIndex === selectedDiscIndex;
+      const isHovered = discIndex === hoveredDiscIndex;
+      const isDragging = discIndex === activeDiscIndex;
+      const highlighted = isSelected || isHovered || isDragging;
+      const aligned = currentLevel === 0 && alignedDiscs[discIndex];
+      const selectedPitchIndex = pitchNames.indexOf(disc.pitch);
+
+      if (isSelected) {
+        context.save();
+        const selectionPulse = motionEnabled ? 0.8 + Math.sin(time * 3.4) * 0.2 : 1;
+        context.globalAlpha = 0.62 * selectionPulse;
+        context.strokeStyle = disc.bright;
+        context.shadowColor = disc.bright;
+        context.shadowBlur = shortSide * 0.026;
+        context.lineWidth = Math.max(1.5, shortSide * 0.004);
+        context.beginPath();
+        context.ellipse(
+          geometry.centerX,
+          geometry.centerY,
+          radius + trackWidth * 0.92,
+          ellipseHeight + trackWidth * 0.92,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        context.stroke();
+        context.restore();
+      }
+
       const metal = context.createLinearGradient(
         geometry.centerX,
         geometry.centerY - ellipseHeight,
@@ -1011,6 +1359,26 @@
       context.fillStyle = metal;
       context.fill("evenodd");
 
+      for (let bar = 0; bar < 12; bar += 1) {
+        const startAngle = disc.rotation + ((bar + 0.08) / 12) * Math.PI * 2;
+        const endAngle = disc.rotation + ((bar + 0.92) / 12) * Math.PI * 2;
+        context.beginPath();
+        context.ellipse(
+          geometry.centerX,
+          geometry.centerY,
+          radius,
+          ellipseHeight,
+          0,
+          startAngle,
+          endAngle,
+        );
+        context.strokeStyle = bar % 2 === 0
+          ? "rgba(255, 240, 200, 0.2)"
+          : "rgba(18, 25, 42, 0.32)";
+        context.lineWidth = trackWidth * 0.48;
+        context.stroke();
+      }
+
       context.beginPath();
       context.ellipse(
         geometry.centerX,
@@ -1021,8 +1389,12 @@
         0,
         Math.PI * 2,
       );
-      context.strokeStyle = highlighted ? disc.bright : "rgba(244, 215, 159, 0.62)";
-      context.lineWidth = highlighted ? 1.8 : 1;
+      context.strokeStyle = aligned
+        ? "#baffec"
+        : highlighted
+          ? disc.bright
+          : "rgba(244, 215, 159, 0.58)";
+      context.lineWidth = isSelected ? 2 : highlighted ? 1.5 : 0.95;
       context.stroke();
       context.beginPath();
       context.ellipse(
@@ -1037,6 +1409,41 @@
       context.strokeStyle = "rgba(17, 24, 38, 0.9)";
       context.lineWidth = 1;
       context.stroke();
+
+      if (isSelected) {
+        const bracketSpan = 0.26;
+        [0, Math.PI].forEach((baseAngle) => {
+          context.beginPath();
+          context.ellipse(
+            geometry.centerX,
+            geometry.centerY,
+            radius + trackWidth * 1.12,
+            ellipseHeight + trackWidth * 1.12,
+            0,
+            baseAngle - bracketSpan,
+            baseAngle + bracketSpan,
+          );
+          context.strokeStyle = "#fff4cf";
+          context.lineWidth = 1.6;
+          context.stroke();
+        });
+      }
+
+      if (Math.abs(disc.velocity) > 0.08) {
+        const pitchAngle = disc.rotation + (selectedPitchIndex / 12) * Math.PI * 2;
+        const wakeSpan = Math.min(0.68, Math.abs(disc.velocity) * 0.24);
+        const dir = Math.sign(disc.velocity);
+        const startWake = dir > 0 ? pitchAngle - wakeSpan : pitchAngle;
+        const endWake = dir > 0 ? pitchAngle : pitchAngle + wakeSpan;
+        context.save();
+        context.globalAlpha = Math.min(0.85, Math.abs(disc.velocity) * 0.35);
+        context.strokeStyle = disc.pitchColor;
+        context.lineWidth = Math.max(2, trackWidth * 0.52);
+        context.beginPath();
+        context.ellipse(geometry.centerX, geometry.centerY, radius, ellipseHeight, 0, startWake, endWake);
+        context.stroke();
+        context.restore();
+      }
 
       for (let tick = 0; tick < 36; tick += 1) {
         const angle = disc.rotation + (tick / 36) * Math.PI * 2;
@@ -1058,34 +1465,36 @@
           centerX + (directionX / directionLength) * halfLength,
           centerY + (directionY / directionLength) * halfLength,
         );
-        context.strokeStyle = major ? disc.bright : "rgba(255, 231, 184, 0.56)";
-        context.lineWidth = major ? 1.3 : 0.8;
+        context.strokeStyle = major ? disc.bright : "rgba(255, 231, 184, 0.5)";
+        context.lineWidth = major ? 1.25 : 0.75;
         context.stroke();
       }
 
       for (let symbol = 0; symbol < disc.glyphs; symbol += 1) {
         const angle = disc.rotation + ((symbol + 0.5) / disc.glyphs) * Math.PI * 2;
-        const symbolRadius = radius + trackWidth * 0.16;
+        const symbolRadius = radius + trackWidth * 0.14;
         drawEngravedNote(
           context,
           geometry.centerX + Math.cos(angle) * symbolRadius,
           geometry.centerY + Math.sin(angle) * symbolRadius * geometry.perspective,
-          Math.max(6, shortSide * 0.021),
+          Math.max(5.5, shortSide * 0.018),
           angle,
-          highlighted ? disc.bright : "rgba(246, 225, 185, 0.8)",
+          highlighted ? disc.bright : "rgba(246, 225, 185, 0.72)",
         );
       }
 
-      for (let pitch = 0; pitch < 12; pitch += 1) {
-        const angle = disc.rotation + (pitch / 12) * Math.PI * 2;
+      for (let slot = 0; slot < 12; slot += 1) {
+        const angle = disc.rotation + (slot / 12) * Math.PI * 2;
         const x = geometry.centerX + Math.cos(angle) * radius;
         const y = geometry.centerY + Math.sin(angle) * radius * geometry.perspective;
-        const glowSize = shortSide * 0.044;
-        const pulse = 0.62 + (Math.sin(time * 2.4 + pitch + discIndex) + 1) * 0.19;
-        const selectedPitch = pitchNames[pitch % pitchNames.length] === disc.pitch;
+        const isPitchSlot = slot < pitchNames.length;
+        const slotPitch = isPitchSlot ? pitchNames[slot] : null;
+        const selectedPitch = slot === selectedPitchIndex;
+        const glowSize = shortSide * (selectedPitch ? 0.055 + disc.pulseTimer * 0.028 : 0.036);
+        const pulse = 0.65 + (Math.sin(time * 2.6 + slot + discIndex) + 1) * 0.17;
 
-        if (pitch % 3 === 0 || selectedPitch) {
-          context.globalAlpha = pulse;
+        if (selectedPitch || (isPitchSlot && slot % 3 === 0)) {
+          context.globalAlpha = selectedPitch ? Math.min(1, pulse + 0.25) : pulse * 0.55;
           context.drawImage(
             indicatorGlowSprites[discIndex].sprite,
             x - glowSize / 2,
@@ -1095,37 +1504,85 @@
           );
         }
 
-        context.globalAlpha = highlighted ? 1 : 0.78;
+        context.globalAlpha = highlighted ? 1 : 0.82;
         context.beginPath();
         context.arc(
           x,
           y,
-          Math.max(1.7, shortSide * (selectedPitch ? 0.007 : 0.005)),
+          Math.max(1.5, shortSide * (selectedPitch ? 0.0072 : isPitchSlot ? 0.0044 : 0.0028)),
           0,
           Math.PI * 2,
         );
-        context.fillStyle = selectedPitch ? "#fff3c9" : disc.pitchColor;
+        context.fillStyle = selectedPitch
+          ? aligned
+            ? "#baffec"
+            : "#fff5d2"
+          : isPitchSlot
+            ? disc.pitchColor
+            : "rgba(235, 215, 175, 0.45)";
         context.fill();
+
+        if (selectedPitch) {
+          context.beginPath();
+          context.arc(x, y, Math.max(4, shortSide * 0.011), 0, Math.PI * 2);
+          context.strokeStyle = aligned ? "#baffec" : disc.bright;
+          context.lineWidth = 1.15;
+          context.stroke();
+
+          if (gameMode === "playing") {
+            drawPitchTag(
+              context,
+              x,
+              y - Math.max(11, shortSide * 0.022),
+              slotPitch,
+              aligned ? "#baffec" : "#fff4cf",
+              aligned ? "#8fffea" : disc.bright,
+              true,
+            );
+          }
+        } else if (isPitchSlot && isSelected && gameMode === "playing") {
+          drawPitchTag(
+            context,
+            x,
+            y - Math.max(8, shortSide * 0.015),
+            slotPitch,
+            "rgba(236, 224, 195, 0.8)",
+            disc.bright,
+            false,
+          );
+        }
       }
 
-      const markerY = geometry.centerY - ellipseHeight - trackWidth * 0.6;
-      const markerSize = Math.max(4, shortSide * 0.014);
-      const aligned = alignedDiscs[discIndex];
+      const markerY = geometry.centerY - ellipseHeight - trackWidth * 0.65;
+      const markerSize = Math.max(4, shortSide * (aligned ? 0.0155 : 0.0135)) * (1 + disc.alignFlashTimer * 0.35);
+      const targetRot = -Math.PI / 2 - (selectedPitchIndex / 12) * Math.PI * 2;
+      const alignError = Math.abs(normalizedAngleDelta(disc.rotation - targetRot));
+      const nearAlign =
+        currentLevel === 0 &&
+        disc.pitch === disc.requiredPitch &&
+        !aligned &&
+        alignError < 0.6;
+
       context.save();
       context.translate(geometry.centerX, markerY);
       context.rotate(Math.PI / 4);
-      context.globalAlpha = aligned ? 1 : 0.78;
-      context.shadowColor = aligned ? "#8fffea" : disc.bright;
-      context.shadowBlur = aligned ? shortSide * 0.035 : shortSide * 0.012;
-      context.fillStyle = aligned ? "#baffec" : disc.bright;
+      context.globalAlpha = aligned ? 1 : nearAlign ? 0.92 : 0.78;
+      context.shadowColor = aligned ? "#8fffea" : nearAlign ? "#fff3b8" : disc.bright;
+      context.shadowBlur = aligned
+        ? shortSide * (0.036 + disc.alignFlashTimer * 0.03)
+        : nearAlign
+          ? shortSide * 0.022
+          : shortSide * 0.012;
+      context.fillStyle = aligned ? "#baffec" : nearAlign ? "#fff0b5" : disc.bright;
       context.fillRect(-markerSize / 2, -markerSize / 2, markerSize, markerSize);
       context.shadowBlur = 0;
-      context.strokeStyle = "rgba(255, 247, 215, 0.9)";
-      context.lineWidth = 0.8;
+      context.strokeStyle = "rgba(255, 247, 215, 0.92)";
+      context.lineWidth = 0.85;
       context.strokeRect(-markerSize / 2, -markerSize / 2, markerSize, markerSize);
       context.restore();
     });
 
+    drawFeedbackEffects(context, geometry);
     context.globalAlpha = 1;
   }
 
@@ -1317,6 +1774,22 @@
     hudLevelNumber.textContent = levels[currentLevel].number;
   }
 
+  function resetDiscStates() {
+    planisphereDiscs.forEach((disc, index) => {
+      disc.rotation = startingDiscRotations[index];
+      disc.velocity = 0;
+      disc.targetRotation = null;
+      disc.holdDirection = 0;
+      disc.pulseTimer = 0;
+      disc.alignFlashTimer = 0;
+      disc.mechanicalPhase = 0;
+      disc.pitch = "C";
+    });
+    alignedDiscs = [false, false, false, false];
+    previousAlignedDiscs = [false, false, false, false];
+    feedbackEffects.length = 0;
+  }
+
   function showMainMenu() {
     gameMode = "menu";
     gameHud.hidden = true;
@@ -1325,7 +1798,7 @@
     portalActivationStarted = false;
     portalActivationTimer = 0;
     portalActivated = false;
-    alignedDiscs = [false, false, false];
+    resetDiscStates();
     sceneTransitionActive = false;
     transitionTargetScene = null;
     transitionCurtain.classList.remove("is-visible");
@@ -1353,13 +1826,8 @@
     }
     puzzleTracker.hidden = false;
     chamberObjective.hidden = true;
-    planisphereDiscs.forEach((disc, index) => {
-      disc.rotation = startingDiscRotations[index];
-      disc.velocity = 0;
-      disc.pitch = "C";
-    });
+    resetDiscStates();
     hoveredDiscIndex = -1;
-    alignedDiscs = [false, false, false];
     portalActivationStarted = false;
     portalActivationTimer = 0;
     portalActivated = false;
@@ -1370,17 +1838,13 @@
     updateLevelHud();
     hideOverlays();
     updatePuzzleState(0);
+    updateDiscHud();
     pauseButton.focus({ preventScroll: true });
   }
 
   function startResonanceLevel(levelIndex) {
     currentLevel = levelIndex;
-    planisphereDiscs.forEach((disc, index) => {
-      disc.rotation = startingDiscRotations[index];
-      disc.velocity = 0;
-      disc.pitch = "C";
-    });
-    alignedDiscs = [false, false, false];
+    resetDiscStates();
     selectedDiscIndex = 0;
     portalActivationStarted = false;
     portalActivationTimer = 0;
@@ -1393,6 +1857,7 @@
     updateLevelHud();
     selectDisc(0);
     hideOverlays();
+    updateDiscHud();
 
     if (currentScene === "resonance") {
       gameMode = "playing";
@@ -1428,6 +1893,9 @@
 
   function pauseGame() {
     if (gameMode !== "playing") return;
+    planisphereDiscs.forEach((disc) => {
+      disc.holdDirection = 0;
+    });
     gameMode = "paused";
     showOverlay("pause-screen");
   }
@@ -1443,11 +1911,78 @@
     startGame(currentLevel);
   }
 
+  function pulseDiscCard(discIndex) {
+    const card = discCards[discIndex];
+    if (!card || !motionEnabled) return;
+    card.classList.remove("is-pulsing");
+    void card.offsetWidth;
+    card.classList.add("is-pulsing");
+  }
+
   function syncPitchButtons() {
-    const selectedPitch = planisphereDiscs[selectedDiscIndex].pitch;
+    const selectedDisc = planisphereDiscs[selectedDiscIndex];
+    const selectedPitch = selectedDisc.pitch;
     activePitch = selectedPitch;
+    if (pitchCaption) {
+      pitchCaption.textContent =
+        currentLevel === 0
+          ? `PITCH FOR DISC ${selectedDisc.roman} · ${selectedDisc.name.toUpperCase()} (TARGET ${selectedDisc.requiredPitch})`
+          : `PITCH FOR DISC ${selectedDisc.roman} · ${selectedDisc.name.toUpperCase()}`;
+    }
     pitchButtons.forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.pitch === selectedPitch));
+      const pitch = button.dataset.pitch;
+      button.setAttribute("aria-pressed", String(pitch === selectedPitch));
+      button.classList.toggle(
+        "is-target-pitch",
+        currentLevel === 0 && pitch === selectedDisc.requiredPitch,
+      );
+    });
+  }
+
+  function updateDiscHud() {
+    planisphereDiscs.forEach((disc, index) => {
+      const card = discCards[index];
+      const selectBtn = discSelectButtons[index];
+      const pitchBadge = discPitchBadges[index];
+      const angleOut = discAngleOutputs[index];
+      const cueOut = discTuneCues[index];
+      if (!card) return;
+
+      const isSelected = index === selectedDiscIndex;
+      const isAligned = currentLevel === 0 && alignedDiscs[index];
+      const isRotating =
+        Math.abs(disc.velocity) > 0.08 ||
+        disc.targetRotation !== null ||
+        disc.holdDirection !== 0 ||
+        index === activeDiscIndex;
+
+      card.classList.toggle("is-selected", isSelected);
+      card.classList.toggle("is-aligned", isAligned);
+      card.classList.toggle("is-rotating", isRotating);
+      if (selectBtn) selectBtn.setAttribute("aria-pressed", String(isSelected));
+      if (pitchBadge) pitchBadge.textContent = disc.pitch;
+
+      if (angleOut) {
+        const degrees = Math.round((((disc.rotation * 180) / Math.PI) % 360 + 360) % 360);
+        angleOut.textContent = `${String(degrees).padStart(3, "0")}°`;
+      }
+
+      if (cueOut) {
+        if (currentLevel === 0) {
+          if (isAligned) {
+            cueOut.textContent = "✦ LOCKED";
+          } else if (disc.pitch !== disc.requiredPitch) {
+            cueOut.textContent = `TUNE ${disc.requiredPitch}`;
+          } else {
+            const pitchIndex = pitchNames.indexOf(disc.pitch);
+            const targetRotation = -Math.PI / 2 - (pitchIndex / 12) * Math.PI * 2;
+            const delta = normalizedAngleDelta(targetRotation - disc.rotation);
+            cueOut.textContent = delta >= 0 ? "↻ TURN" : "↺ TURN";
+          }
+        } else {
+          cueOut.textContent = isRotating ? "RESONANT" : "READY";
+        }
+      }
     });
   }
 
@@ -1459,12 +1994,17 @@
 
     if (portalActivationStarted) return;
 
-    planisphereDiscs[selectedDiscIndex].pitch = pitch;
+    const disc = planisphereDiscs[selectedDiscIndex];
+    disc.pitch = pitch;
+    disc.pulseTimer = 1;
     activePitch = pitch;
-    pitchButtons.forEach((button) => {
-      button.setAttribute("aria-pressed", String(button === pitchButton));
-    });
-    if (gameMode === "playing") updatePuzzleState(0);
+    syncPitchButtons();
+    emitDiscRipple(selectedDiscIndex, 0.85);
+    pulseDiscCard(selectedDiscIndex);
+    if (gameMode === "playing") {
+      if (currentLevel === 0) updatePuzzleState(0);
+      updateDiscHud();
+    }
   }
 
   function selectDisc(index) {
@@ -1472,15 +2012,42 @@
       throw new Error(`Unknown planisphere disc: ${index}`);
     }
 
+    const changed = selectedDiscIndex !== index;
     selectedDiscIndex = index;
     syncPitchButtons();
     constellationSteps.forEach((step, stepIndex) => {
-      step.classList.toggle("is-selected", stepIndex === selectedDiscIndex);
+      const isCurrent = stepIndex === selectedDiscIndex;
+      step.classList.toggle("is-selected", isCurrent);
+      step.setAttribute("aria-pressed", String(isCurrent));
     });
+    if (changed) {
+      planisphereDiscs[index].pulseTimer = Math.max(planisphereDiscs[index].pulseTimer, 0.5);
+    }
+    updateDiscHud();
+  }
+
+  function stepDiscRotation(discIndex, direction, stepAngle = Math.PI / 12) {
+    const disc = planisphereDiscs[discIndex];
+    if (!disc || gameMode !== "playing" || portalActivationStarted) return;
+
+    selectDisc(discIndex);
+    const delta = direction * stepAngle;
+    if (!motionEnabled) {
+      disc.rotation += delta;
+      disc.targetRotation = null;
+      disc.velocity = 0;
+    } else {
+      const baseAngle = disc.targetRotation !== null ? disc.targetRotation : disc.rotation;
+      disc.targetRotation = baseAngle + delta;
+    }
+    disc.pulseTimer = Math.max(disc.pulseTimer, 0.7);
+    emitDiscRipple(discIndex, 0.55);
+    if (currentLevel === 0) updatePuzzleState(0);
+    updateDiscHud();
   }
 
   function updatePuzzleState(deltaTime) {
-    const tolerance = 0.14;
+    const tolerance = 0.15;
     let stabilityTotal = 0;
     let alignedCount = 0;
 
@@ -1489,21 +2056,29 @@
       const targetRotation = -Math.PI / 2 - (pitchIndex / 12) * Math.PI * 2;
       const error = Math.abs(normalizedAngleDelta(disc.rotation - targetRotation));
       const pitchMatches = disc.pitch === disc.requiredPitch;
-      alignedDiscs[index] = pitchMatches && error <= tolerance;
-      if (alignedDiscs[index]) alignedCount += 1;
+      const nowAligned = pitchMatches && error <= tolerance;
+      if (nowAligned && !previousAlignedDiscs[index]) {
+        emitAlignBurst(index);
+        pulseDiscCard(index);
+      }
+      previousAlignedDiscs[index] = nowAligned;
+      alignedDiscs[index] = nowAligned;
+      if (nowAligned) alignedCount += 1;
 
       const pitchWeight = pitchMatches ? 1 : 0.22;
       stabilityTotal += pitchWeight * (1 - error / Math.PI);
 
       const step = constellationSteps[index];
-      step.classList.toggle("is-aligned", alignedDiscs[index]);
-      step.setAttribute(
-        "aria-label",
-        `${["Outer", "Middle", "Inner"][index]} ring: ${disc.requiredPitch}, ${alignedDiscs[index] ? "aligned" : "not aligned"}`,
-      );
+      if (step) {
+        step.classList.toggle("is-aligned", nowAligned);
+        step.setAttribute(
+          "aria-label",
+          `${disc.name} ring: ${disc.requiredPitch}, ${nowAligned ? "aligned" : "not aligned"}`,
+        );
+      }
     });
 
-    alignmentCountOutput.textContent = `${alignedCount} / 3`;
+    alignmentCountOutput.textContent = `${alignedCount} / ${planisphereDiscs.length}`;
     setCrystalStability(
       alignedCount === planisphereDiscs.length
         ? 100
@@ -1524,17 +2099,20 @@
     if (alignedCount === planisphereDiscs.length) {
       portalActivationStarted = true;
       portalActivationTimer = 0;
+      planisphereDiscs.forEach((disc) => {
+        disc.holdDirection = 0;
+      });
       puzzleMessage.textContent = "Harmony found. The portal is awakening...";
+      updateDiscHud();
       return;
     }
 
     const nextDiscIndex = alignedDiscs.findIndex((isAligned) => !isAligned);
     const nextDisc = planisphereDiscs[nextDiscIndex];
-    const ringNames = ["outer", "middle", "inner"];
     if (alignedCount > 0) {
-      puzzleMessage.textContent = `${alignedCount} of 3 aligned. Tune the ${ringNames[nextDiscIndex]} ring to ${nextDisc.requiredPitch}.`;
+      puzzleMessage.textContent = `${alignedCount} of ${planisphereDiscs.length} aligned. Tune ${nextDisc.name.toLowerCase()} to ${nextDisc.requiredPitch}.`;
     } else {
-      puzzleMessage.textContent = "Set C, E, and G; align each pitch with its star.";
+      puzzleMessage.textContent = "Set C, E, G, and B; align each pitch with its star.";
     }
   }
 
@@ -1570,6 +2148,65 @@
       button.addEventListener("click", () => setActivePitch(button.dataset.pitch));
     });
 
+    constellationSteps.forEach((step) => {
+      step.addEventListener("click", () => {
+        if (gameMode !== "playing" || portalActivationStarted) return;
+        selectDisc(Number(step.dataset.constellationStep));
+      });
+    });
+
+    discSelectButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        if (gameMode !== "playing" || portalActivationStarted) return;
+        selectDisc(Number(button.dataset.selectDisc));
+      });
+    });
+
+    discRotateButtons.forEach((button) => {
+      const discIndex = Number(button.dataset.rotateDisc);
+      const direction = Number(button.dataset.dir);
+
+      const stopHold = () => {
+        const timerId = holdButtonTimers.get(button);
+        if (timerId !== undefined) {
+          window.clearTimeout(timerId);
+          holdButtonTimers.delete(button);
+        }
+        if (planisphereDiscs[discIndex]) {
+          planisphereDiscs[discIndex].holdDirection = 0;
+        }
+        button.classList.remove("is-active");
+      };
+
+      button.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        if (gameMode !== "playing" || portalActivationStarted) return;
+
+        event.preventDefault();
+        button.classList.add("is-active");
+        stepDiscRotation(discIndex, direction);
+
+        const timerId = window.setTimeout(() => {
+          holdButtonTimers.delete(button);
+          if (gameMode === "playing" && !portalActivationStarted) {
+            planisphereDiscs[discIndex].targetRotation = null;
+            planisphereDiscs[discIndex].holdDirection = direction;
+          }
+        }, 210);
+        holdButtonTimers.set(button, timerId);
+        button.setPointerCapture?.(event.pointerId);
+      });
+
+      button.addEventListener("pointerup", stopHold);
+      button.addEventListener("pointercancel", stopHold);
+      button.addEventListener("lostpointercapture", stopHold);
+      button.addEventListener("click", (event) => {
+        if (event.detail === 0) {
+          stepDiscRotation(discIndex, direction);
+        }
+      });
+    });
+
     document.getElementById("pause-button").addEventListener("click", pauseGame);
     document.getElementById("resume-button").addEventListener("click", resumeGame);
     document.getElementById("restart-button").addEventListener("click", restartGame);
@@ -1586,8 +2223,14 @@
       document.body.classList.toggle("motion-disabled", !motionEnabled);
       if (!motionEnabled) {
         planisphereDiscs.forEach((disc) => {
+          if (disc.targetRotation !== null) {
+            disc.rotation = disc.targetRotation;
+            disc.targetRotation = null;
+          }
           disc.velocity = 0;
+          disc.holdDirection = 0;
         });
+        feedbackEffects.length = 0;
       }
     });
 
@@ -1607,7 +2250,7 @@
 
       if (gameMode !== "playing" || portalActivationStarted) return;
 
-      if (event.key >= "1" && event.key <= "3") {
+      if (event.key >= "1" && event.key <= "4") {
         selectDisc(Number(event.key) - 1);
         return;
       }
@@ -1615,9 +2258,13 @@
       const key = event.key.toLowerCase();
       const selectedDisc = planisphereDiscs[selectedDiscIndex];
       if (event.key === "ArrowLeft" || key === "a") {
-        selectedDisc.rotation -= Math.PI / 36;
+        stepDiscRotation(selectedDiscIndex, -1, Math.PI / 24);
+        event.preventDefault();
+        return;
       } else if (event.key === "ArrowRight" || key === "d") {
-        selectedDisc.rotation += Math.PI / 36;
+        stepDiscRotation(selectedDiscIndex, 1, Math.PI / 24);
+        event.preventDefault();
+        return;
       } else if (event.key === "ArrowUp" || key === "w") {
         const pitchIndex = pitchNames.indexOf(selectedDisc.pitch);
         setActivePitch(pitchNames[(pitchIndex + 1) % pitchNames.length]);
@@ -1628,18 +2275,26 @@
         setActivePitch(pitchNames[(pitchIndex + pitchNames.length - 1) % pitchNames.length]);
         event.preventDefault();
         return;
-      } else {
-        return;
       }
-
-      selectedDisc.velocity = 0;
-      updatePuzzleState(0);
-      event.preventDefault();
     });
   }
 
   function update(deltaTime) {
     if (gameMode === "paused" || gameMode === "complete") return;
+
+    for (let i = feedbackEffects.length - 1; i >= 0; i -= 1) {
+      const effect = feedbackEffects[i];
+      effect.age += deltaTime;
+      if (effect.type === "spark") {
+        effect.x += effect.vx * deltaTime;
+        effect.y += effect.vy * deltaTime;
+        effect.vx *= Math.exp(-2.6 * deltaTime);
+        effect.vy *= Math.exp(-2.6 * deltaTime);
+      }
+      if (effect.age >= effect.duration) {
+        feedbackEffects.splice(i, 1);
+      }
+    }
 
     if (gameMode === "transition") {
       if (!motionEnabled) {
@@ -1665,21 +2320,61 @@
 
     if (gameMode !== "playing") return;
 
-    if (motionEnabled && !portalActivationStarted) {
-      planisphereDiscs.forEach((disc, index) => {
-        if (index === activeDiscIndex) return;
+    planisphereDiscs.forEach((disc, index) => {
+      disc.pulseTimer = Math.max(0, disc.pulseTimer - deltaTime * 2.4);
+      disc.alignFlashTimer = Math.max(0, disc.alignFlashTimer - deltaTime * 1.35);
+
+      if (index === activeDiscIndex || portalActivationStarted) return;
+
+      if (disc.holdDirection !== 0) {
+        const targetVel = disc.holdDirection * 1.65;
+        if (motionEnabled) {
+          disc.velocity += (targetVel - disc.velocity) * Math.min(1, 10 * deltaTime);
+          disc.rotation += disc.velocity * deltaTime;
+        } else {
+          disc.rotation += targetVel * deltaTime;
+          disc.velocity = 0;
+        }
+        disc.targetRotation = null;
+      } else if (disc.targetRotation !== null) {
+        if (!motionEnabled) {
+          disc.rotation = disc.targetRotation;
+          disc.targetRotation = null;
+          disc.velocity = 0;
+        } else {
+          const diff = normalizedAngleDelta(disc.targetRotation - disc.rotation);
+          const springForce = diff * 68;
+          disc.velocity = (disc.velocity + springForce * deltaTime) * Math.exp(-11 * deltaTime);
+          disc.rotation += disc.velocity * deltaTime;
+          if (Math.abs(diff) < 0.002 && Math.abs(disc.velocity) < 0.02) {
+            disc.rotation = disc.targetRotation;
+            disc.velocity = 0;
+            disc.targetRotation = null;
+          }
+        }
+      } else if (motionEnabled && Math.abs(disc.velocity) > 0.001) {
         disc.rotation += disc.velocity * deltaTime;
-        disc.velocity *= Math.exp(-2.8 * deltaTime);
-        disc.rotation %= Math.PI * 2;
-      });
-    }
+        disc.velocity *= Math.exp(-3.2 * deltaTime);
+        if (Math.abs(disc.velocity) < 0.002) {
+          disc.velocity = 0;
+        }
+      }
+
+      disc.mechanicalPhase += Math.abs(disc.velocity) * deltaTime;
+      disc.rotation %= Math.PI * 2;
+    });
 
     if (currentLevel === 0) updatePuzzleState(deltaTime);
+    updateDiscHud();
   }
 
   function render(timestamp) {
     if (sceneTransitionActive) {
       context.drawImage(backgroundLayer, 0, 0, viewWidth, viewHeight);
+      if (currentScene === "amphitheater") {
+        context.globalAlpha = 1 - sceneTransitionProgress;
+        drawAmphitheaterGears(context);
+      }
       context.globalAlpha = sceneTransitionProgress;
       context.drawImage(transitionLayer, 0, 0, viewWidth, viewHeight);
       if (transitionTargetScene === "resonance") {
@@ -1688,7 +2383,9 @@
       context.globalAlpha = 1;
     } else {
       context.drawImage(backgroundLayer, 0, 0, viewWidth, viewHeight);
-      if (currentScene === "resonance") {
+      if (currentScene === "amphitheater") {
+        drawAmphitheaterGears(context);
+      } else if (currentScene === "resonance") {
         drawChamberAnimations(context, timestamp);
       }
     }
@@ -1745,7 +2442,7 @@
   window.visualViewport?.addEventListener("resize", resizeCanvas);
   canvas.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    if (portalActivationStarted) return;
+    if (gameMode !== "playing" || portalActivationStarted) return;
 
     const bounds = canvas.getBoundingClientRect();
     const discIndex = findDiscAt(event.clientX - bounds.left, event.clientY - bounds.top);
@@ -1758,9 +2455,12 @@
     lastPointerAngle = getPointerAngle(event);
     lastPointerTime = event.timeStamp;
     planisphereDiscs[discIndex].velocity = 0;
+    planisphereDiscs[discIndex].targetRotation = null;
+    planisphereDiscs[discIndex].holdDirection = 0;
     canvas.classList.add("disc-dragging");
     canvas.classList.remove("disc-hovered");
     canvas.setPointerCapture(event.pointerId);
+    updateDiscHud();
   });
   canvas.addEventListener("pointermove", (event) => {
     if (event.pointerId === activePointerId && activeDiscIndex !== -1) {
@@ -1773,7 +2473,8 @@
       disc.velocity = Math.max(-5, Math.min(5, angleDelta / elapsed));
       lastPointerAngle = angle;
       lastPointerTime = event.timeStamp;
-      if (gameMode === "playing") updatePuzzleState(0);
+      if (gameMode === "playing" && currentLevel === 0) updatePuzzleState(0);
+      updateDiscHud();
       return;
     }
 
@@ -1783,12 +2484,28 @@
     );
     canvas.classList.toggle("disc-hovered", hoveredDiscIndex !== -1);
   });
+  canvas.addEventListener(
+    "wheel",
+    (event) => {
+      if (gameMode !== "playing" || portalActivationStarted) return;
+      const bounds = canvas.getBoundingClientRect();
+      const discIndex = findDiscAt(event.clientX - bounds.left, event.clientY - bounds.top);
+      if (discIndex === -1) return;
+
+      event.preventDefault();
+      if (event.timeStamp - lastWheelTime < 35) return;
+      lastWheelTime = event.timeStamp;
+      stepDiscRotation(discIndex, event.deltaY > 0 ? 1 : -1, Math.PI / 24);
+    },
+    { passive: false },
+  );
   const endDiscDrag = (event) => {
     if (event.pointerId !== activePointerId) return;
 
     activePointerId = null;
     activeDiscIndex = -1;
     canvas.classList.remove("disc-dragging");
+    updateDiscHud();
   };
   canvas.addEventListener("pointerup", endDiscDrag);
   canvas.addEventListener("pointercancel", endDiscDrag);

@@ -12,7 +12,7 @@
     <main class="game-shell">
       <canvas
         id="game-canvas"
-        aria-label="Marimba Planisphere. Drag a glowing ring to rotate the musical disc."
+        aria-label="Marimba Planisphere. Drag any of the four glowing rings or use the disc controls to rotate the musical discs."
       >
         Your browser does not support the HTML canvas.
       </canvas>
@@ -45,12 +45,13 @@
             <div class="constellation-tracker" id="puzzle-tracker">
               <div class="tracker-heading">
                 <span>FIRST CONSTELLATION</span>
-                <output id="alignment-count">0 / 3</output>
+                <output id="alignment-count">0 / 4</output>
               </div>
-              <div class="tracker-notes" aria-label="Required pitches: outer C, middle E, inner G">
-                <span data-constellation-step="0"><small>OUTER</small><strong>C</strong></span>
-                <span data-constellation-step="1"><small>MIDDLE</small><strong>E</strong></span>
-                <span data-constellation-step="2"><small>INNER</small><strong>G</strong></span>
+              <div class="tracker-notes" aria-label="Required pitches: outer C, orbit E, inner G, core B">
+                <button type="button" data-constellation-step="0" aria-pressed="true"><small>OUTER</small><strong>C</strong></button>
+                <button type="button" data-constellation-step="1" aria-pressed="false"><small>ORBIT</small><strong>E</strong></button>
+                <button type="button" data-constellation-step="2" aria-pressed="false"><small>INNER</small><strong>G</strong></button>
+                <button type="button" data-constellation-step="3" aria-pressed="false"><small>CORE</small><strong>B</strong></button>
               </div>
               <p id="puzzle-message" role="status" aria-live="polite">Tune each ring, then align its star.</p>
             </div>
@@ -64,16 +65,84 @@
             <span aria-hidden="true">Ⅱ</span>
           </button>
 
-          <div class="pitch-dock">
-            <span class="pitch-caption" id="pitch-caption">PITCH FOR SELECTED RING</span>
-            <div class="pitch-indicators" role="group" aria-label="Choose a musical pitch">
-              <button type="button" data-pitch="C" aria-pressed="true">C</button>
-              <button type="button" data-pitch="D" aria-pressed="false">D</button>
-              <button type="button" data-pitch="E" aria-pressed="false">E</button>
-              <button type="button" data-pitch="F" aria-pressed="false">F</button>
-              <button type="button" data-pitch="G" aria-pressed="false">G</button>
-              <button type="button" data-pitch="A" aria-pressed="false">A</button>
-              <button type="button" data-pitch="B" aria-pressed="false">B</button>
+          <div class="control-deck" aria-label="Planisphere disc and pitch controls">
+            <div class="disc-controls" id="disc-controls" role="group" aria-label="Four-disc rotation controls">
+              <div class="disc-control-card is-selected" data-disc-card="0" style="--disc-accent: #f5cf73; --disc-glow: rgba(245, 207, 115, 0.45);">
+                <button class="disc-select-button" type="button" data-select-disc="0" aria-pressed="true">
+                  <span class="disc-swatch" aria-hidden="true"></span>
+                  <span class="disc-title"><small>I</small>OUTER</span>
+                  <span class="disc-pitch-badge" data-disc-pitch="0">C</span>
+                </button>
+                <div class="disc-rotate-row">
+                  <button class="disc-rotate-btn" type="button" data-rotate-disc="0" data-dir="-1" aria-label="Rotate Outer disc counter-clockwise">↺</button>
+                  <div class="disc-dial-readout">
+                    <span class="disc-angle" data-disc-angle="0">000°</span>
+                    <span class="disc-tune-cue" data-disc-cue="0">✦</span>
+                  </div>
+                  <button class="disc-rotate-btn" type="button" data-rotate-disc="0" data-dir="1" aria-label="Rotate Outer disc clockwise">↻</button>
+                </div>
+              </div>
+
+              <div class="disc-control-card" data-disc-card="1" style="--disc-accent: #8ce0d6; --disc-glow: rgba(140, 224, 214, 0.45);">
+                <button class="disc-select-button" type="button" data-select-disc="1" aria-pressed="false">
+                  <span class="disc-swatch" aria-hidden="true"></span>
+                  <span class="disc-title"><small>II</small>ORBIT</span>
+                  <span class="disc-pitch-badge" data-disc-pitch="1">C</span>
+                </button>
+                <div class="disc-rotate-row">
+                  <button class="disc-rotate-btn" type="button" data-rotate-disc="1" data-dir="-1" aria-label="Rotate Orbit disc counter-clockwise">↺</button>
+                  <div class="disc-dial-readout">
+                    <span class="disc-angle" data-disc-angle="1">000°</span>
+                    <span class="disc-tune-cue" data-disc-cue="1">✦</span>
+                  </div>
+                  <button class="disc-rotate-btn" type="button" data-rotate-disc="1" data-dir="1" aria-label="Rotate Orbit disc clockwise">↻</button>
+                </div>
+              </div>
+
+              <div class="disc-control-card" data-disc-card="2" style="--disc-accent: #e5b35e; --disc-glow: rgba(229, 179, 94, 0.45);">
+                <button class="disc-select-button" type="button" data-select-disc="2" aria-pressed="false">
+                  <span class="disc-swatch" aria-hidden="true"></span>
+                  <span class="disc-title"><small>III</small>INNER</span>
+                  <span class="disc-pitch-badge" data-disc-pitch="2">C</span>
+                </button>
+                <div class="disc-rotate-row">
+                  <button class="disc-rotate-btn" type="button" data-rotate-disc="2" data-dir="-1" aria-label="Rotate Inner disc counter-clockwise">↺</button>
+                  <div class="disc-dial-readout">
+                    <span class="disc-angle" data-disc-angle="2">000°</span>
+                    <span class="disc-tune-cue" data-disc-cue="2">✦</span>
+                  </div>
+                  <button class="disc-rotate-btn" type="button" data-rotate-disc="2" data-dir="1" aria-label="Rotate Inner disc clockwise">↻</button>
+                </div>
+              </div>
+
+              <div class="disc-control-card" data-disc-card="3" style="--disc-accent: #c8b4ff; --disc-glow: rgba(200, 180, 255, 0.45);">
+                <button class="disc-select-button" type="button" data-select-disc="3" aria-pressed="false">
+                  <span class="disc-swatch" aria-hidden="true"></span>
+                  <span class="disc-title"><small>IV</small>CORE</span>
+                  <span class="disc-pitch-badge" data-disc-pitch="3">C</span>
+                </button>
+                <div class="disc-rotate-row">
+                  <button class="disc-rotate-btn" type="button" data-rotate-disc="3" data-dir="-1" aria-label="Rotate Core disc counter-clockwise">↺</button>
+                  <div class="disc-dial-readout">
+                    <span class="disc-angle" data-disc-angle="3">000°</span>
+                    <span class="disc-tune-cue" data-disc-cue="3">✦</span>
+                  </div>
+                  <button class="disc-rotate-btn" type="button" data-rotate-disc="3" data-dir="1" aria-label="Rotate Core disc clockwise">↻</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pitch-dock">
+              <span class="pitch-caption" id="pitch-caption">PITCH FOR DISC I · OUTER</span>
+              <div class="pitch-indicators" role="group" aria-label="Choose a musical pitch">
+                <button type="button" data-pitch="C" aria-pressed="true">C</button>
+                <button type="button" data-pitch="D" aria-pressed="false">D</button>
+                <button type="button" data-pitch="E" aria-pressed="false">E</button>
+                <button type="button" data-pitch="F" aria-pressed="false">F</button>
+                <button type="button" data-pitch="G" aria-pressed="false">G</button>
+                <button type="button" data-pitch="A" aria-pressed="false">A</button>
+                <button type="button" data-pitch="B" aria-pressed="false">B</button>
+              </div>
             </div>
           </div>
         </section>
@@ -168,10 +237,10 @@
             <p class="eyebrow">A MOMENT TO LEARN</p>
             <h2 id="how-to-title">How to play</h2>
             <ol class="instruction-list">
-              <li><span>01</span><p>Drag a ring with your mouse or finger to turn the planisphere.</p></li>
-              <li><span>02</span><p>Choose C, E, or G for the outer, middle, and inner rings.</p></li>
-              <li><span>03</span><p>Align each chosen pitch with the star at the top to awaken the portal.</p></li>
-              <li><span>04</span><p>Use 1–3 to select a ring, arrow keys to rotate, and up/down to change pitch.</p></li>
+              <li><span>01</span><p>Drag any of the four rings directly, or use its individual ↺ / ↻ controls to rotate.</p></li>
+              <li><span>02</span><p>Tune Outer (C), Orbit (E), Inner (G), and Core (B) using the pitch dock.</p></li>
+              <li><span>03</span><p>Align each ring's glowing pitch indicator with the diamond star at the top.</p></li>
+              <li><span>04</span><p>Press 1–4 to select a disc, ←/→ (or A/D) to rotate, and ↑/↓ (or W/S) to change pitch.</p></li>
             </ol>
           </div>
         </section>

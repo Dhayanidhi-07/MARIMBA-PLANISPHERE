@@ -2837,28 +2837,42 @@
   function updateIrregularMultiHazards(deltaTime, seconds) {
     if (currentLevel === 0) return;
 
-    irregularDampenerNodes.forEach((node) => {
+    const maxSimultaneousActive = currentLevel >= 2 ? 3 : 2;
+    let activeCount = 0;
+    const graceActive = precisionWindow.hitTimer > 0.23;
+
+    irregularDampenerNodes.forEach((node, idx) => {
       node.angle = (node.angle + node.speed * deltaTime) % (Math.PI * 2);
       const rhythmMod = 0.8 + 0.35 * Math.sin(seconds * 0.45 + node.phase);
       const cycle = ((seconds * rhythmMod + node.phase) % 4.2 + 4.2) % 4.2;
+      const patternShift = (Math.floor(seconds / 18) + idx) % 4;
 
-      if (node.pattern === "burst") {
-        node.state = cycle < 0.7 ? "warning" : cycle < 1.55 ? "active" : "dormant";
-      } else if (node.pattern === "stutter") {
-        node.state =
+      let nextState = "dormant";
+      if (patternShift === 0) {
+        nextState = cycle < 0.7 ? "warning" : cycle < 1.55 ? "active" : "dormant";
+      } else if (patternShift === 1) {
+        nextState =
           (cycle > 0.4 && cycle < 0.9) || (cycle > 1.3 && cycle < 1.9)
             ? "active"
             : cycle < 0.4
               ? "warning"
               : "dormant";
-      } else if (node.pattern === "sweep") {
-        node.state = cycle < 0.85 ? "warning" : cycle < 2.2 ? "active" : "dormant";
+      } else if (patternShift === 2) {
+        nextState = cycle < 0.85 ? "warning" : cycle < 2.2 ? "active" : "dormant";
       } else {
-        // syncopated
-        node.state = cycle < 0.65 ? "warning" : cycle < 1.75 ? "active" : "dormant";
+        nextState = cycle < 0.65 ? "warning" : cycle < 1.75 ? "active" : "dormant";
       }
 
-      if (node.state === "active") {
+      if (nextState === "active") {
+        if (activeCount >= maxSimultaneousActive) {
+          nextState = "warning";
+        } else {
+          activeCount += 1;
+        }
+      }
+      node.state = nextState;
+
+      if (node.state === "active" && !graceActive) {
         const disc = planisphereDiscs[node.discIndex];
         if (disc) {
           const delta = Math.abs(normalizedAngleDelta(node.angle - -Math.PI / 2));

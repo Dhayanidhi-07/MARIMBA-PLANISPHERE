@@ -1187,6 +1187,11 @@ button {
   transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease, background 180ms ease;
 }
 
+.disc-control-card.is-coupled-target {
+  border-color: rgba(140, 224, 214, 0.55);
+  box-shadow: 0 0 12px rgba(140, 224, 214, 0.22);
+}
+
 .disc-control-card.is-selected {
   border-color: var(--disc-accent, #f5cf73);
   background: linear-gradient(170deg, rgba(29, 37, 61, 0.94), rgba(11, 17, 34, 0.95));

@@ -305,6 +305,7 @@
     },
   ];
   const startingDiscRotations = planisphereDiscs.map((disc) => disc.rotation);
+  const activeNetworkLinks = [];
   const discCouplingRules = [
     [{ target: 1, ratio: -0.5 }],
     [
@@ -2608,12 +2609,70 @@
     });
   }
 
+  function drawNetworkConnections(context, geometry, seconds) {
+    const selectedRules = discCouplingRules[selectedDiscIndex] || [];
+    if (!selectedRules.length && !activeNetworkLinks.length) return;
+
+    const sourceDisc = planisphereDiscs[selectedDiscIndex];
+    if (!sourceDisc) return;
+
+    context.save();
+    selectedRules.forEach(({ target, ratio }, idx) => {
+      const targetDisc = planisphereDiscs[target];
+      if (!targetDisc) return;
+      const angle = -Math.PI * 0.25 + idx * 0.72;
+      const r1 = geometry.outerRadius * sourceDisc.radius;
+      const r2 = geometry.outerRadius * targetDisc.radius;
+      const x1 = geometry.centerX + Math.cos(angle) * r1;
+      const y1 = geometry.centerY + Math.sin(angle) * r1 * geometry.perspective;
+      const x2 = geometry.centerX + Math.cos(angle) * r2;
+      const y2 = geometry.centerY + Math.sin(angle) * r2 * geometry.perspective;
+
+      const activeLink = activeNetworkLinks.find(
+        (l) => l.from === selectedDiscIndex && l.to === target,
+      );
+      const pulseBoost = activeLink ? Math.min(1, activeLink.timer / 0.7) : 0;
+      const isPositive = ratio > 0;
+      const baseColor = isPositive ? "140, 224, 214" : "245, 207, 115";
+
+      context.strokeStyle = `rgba(${baseColor}, ${0.32 + pulseBoost * 0.55})`;
+      context.lineWidth = 1.6 + pulseBoost * 1.8;
+      context.setLineDash([4, 4]);
+      context.lineDashOffset = -seconds * 18 * Math.sign(ratio);
+      context.beginPath();
+      context.moveTo(x1, y1);
+      context.lineTo(x2, y2);
+      context.stroke();
+      context.setLineDash([]);
+
+      // Gear ratio pill at midpoint
+      const mx = (x1 + x2) * 0.5;
+      const my = (y1 + y2) * 0.5;
+      const label = `${ratio > 0 ? "+" : ""}${ratio}×`;
+      context.fillStyle = "rgba(12, 18, 36, 0.86)";
+      context.strokeStyle = `rgba(${baseColor}, 0.65)`;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.roundRect(mx - 18, my - 9, 36, 18, 6);
+      context.fill();
+      context.stroke();
+
+      context.fillStyle = `rgba(${baseColor}, 0.95)`;
+      context.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(label, mx, my + 0.5);
+    });
+    context.restore();
+  }
+
   function drawPlanisphere(context, timestamp) {
     const geometry = getDiscGeometry();
     const shortSide = Math.min(viewWidth, viewHeight);
     const time = timestamp / 1000;
 
     drawStageMechanicalTrain(context, geometry);
+    drawNetworkConnections(context, geometry, time);
 
     if (currentLevel === 0 && gameMode === "playing") {
       const alignedCount = alignedDiscs.filter(Boolean).length;
@@ -4037,6 +4096,9 @@
       if (!card) return;
 
       const isSelected = index === selectedDiscIndex;
+      const selectedRules = discCouplingRules[selectedDiscIndex] || [];
+      const coupledRule = selectedRules.find((r) => r.target === index);
+      const isCoupledTarget = !isSelected && Boolean(coupledRule);
       const isAligned = currentLevel === 0 && alignedDiscs[index];
       const isRotating =
         Math.abs(disc.velocity) > 0.08 ||
@@ -4054,6 +4116,7 @@
       const hazardPill = discHazardPills[index];
 
       card.classList.toggle("is-selected", isSelected);
+      card.classList.toggle("is-coupled-target", isCoupledTarget);
       card.classList.toggle("is-aligned", isAligned);
       card.classList.toggle("is-rotating", isRotating);
       card.classList.toggle("is-sounding", disc.soundingTimer > 0.05);
@@ -4174,23 +4237,64 @@
     updateDiscHud();
   }
 
+  function recordNetworkLinkPulse(from, to, ratio, direction) {
+    const existing = activeNetworkLinks.find((link) => link.from === from && link.to === to);
+    if (existing) {
+      existing.timer = 0.7;
+      existing.direction = direction;
+      return;
+    }
+    activeNetworkLinks.push({ from, to, ratio, timer: 0.7, direction });
+  }
+
   function applyInterconnectedRotation(sourceIndex, deltaAngle) {
+    const visited = new Set([sourceIndex]);
+    const queue = [{ index: sourceIndex, delta: deltaAngle, hop: 1 }];
+
+    while (queue.length > 0) {
+      const { index, delta, hop } = queue.shift();
+      const rules = discCouplingRules[index];
+      if (!rules || !rules.length) continue;
+
+      rules.forEach(({ target, ratio }) => {
+        const neighbor = planisphereDiscs[target];
+        if (!neighbor || visited.has(target)) return;
+        const hopScale = hop === 1 ? 1 : 0.35;
+        const coupledDelta = delta * ratio * hopScale;
+
+        if (!motionEnabled) {
+          neighbor.rotation += coupledDelta;
+          neighbor.targetRotation = null;
+          neighbor.velocity = 0;
+          checkDiscSlotCrossings(target);
+        } else {
+          const base = neighbor.targetRotation !== null ? neighbor.targetRotation : neighbor.rotation;
+          neighbor.targetRotation = base + coupledDelta;
+        }
+        neighbor.pulseTimer = Math.max(neighbor.pulseTimer, hop === 1 ? 0.35 : 0.2);
+        recordNetworkLinkPulse(index, target, ratio * hopScale, Math.sign(coupledDelta));
+
+        if (hop < 2) {
+          visited.add(target);
+          queue.push({ index: target, delta: coupledDelta, hop: hop + 1 });
+        }
+      });
+    }
+  }
+
+  function propagatePitchChange(sourceIndex, semitoneStep) {
     const rules = discCouplingRules[sourceIndex];
-    if (!rules || !rules.length) return;
+    if (!rules || !rules.length || !semitoneStep) return;
     rules.forEach(({ target, ratio }) => {
       const neighbor = planisphereDiscs[target];
       if (!neighbor) return;
-      const coupledDelta = deltaAngle * ratio;
-      if (!motionEnabled) {
-        neighbor.rotation += coupledDelta;
-        neighbor.targetRotation = null;
-        neighbor.velocity = 0;
-        checkDiscSlotCrossings(target);
-      } else {
-        const base = neighbor.targetRotation !== null ? neighbor.targetRotation : neighbor.rotation;
-        neighbor.targetRotation = base + coupledDelta;
-      }
-      neighbor.pulseTimer = Math.max(neighbor.pulseTimer, 0.25);
+      const currentIdx = pitchNames.indexOf(neighbor.pitch);
+      if (currentIdx === -1) return;
+      const shift = Math.sign(ratio) * semitoneStep;
+      const nextIdx = (currentIdx + shift + pitchNames.length) % pitchNames.length;
+      neighbor.pitch = pitchNames[nextIdx];
+      neighbor.pulseTimer = Math.max(neighbor.pulseTimer, 0.28);
+      recordNetworkLinkPulse(sourceIndex, target, ratio, shift);
     });
   }
 
@@ -4583,6 +4687,13 @@
     if (gameMode === "paused" || gameMode === "complete") return;
 
     updateCamera(deltaTime, performance.now() / 1000);
+
+    for (let i = activeNetworkLinks.length - 1; i >= 0; i -= 1) {
+      activeNetworkLinks[i].timer -= deltaTime;
+      if (activeNetworkLinks[i].timer <= 0) {
+        activeNetworkLinks.splice(i, 1);
+      }
+    }
 
     for (let i = feedbackEffects.length - 1; i >= 0; i -= 1) {
       const effect = feedbackEffects[i];
